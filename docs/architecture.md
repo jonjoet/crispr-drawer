@@ -1,0 +1,62 @@
+# Architecture and trust boundaries
+
+`PROJECT_BRIEF.md` governs this description. Version 1 is one non-root application container with
+three process-local domains behind a shared modern Python library:
+
+1. genome preparation validates and atomically publishes immutable ready genomes;
+2. guide design reads one ready genome and invokes the frozen Python-2 CHOPCHOP subprocess; and
+3. Homarm reads one ready genome and invokes local minimap2 for complete donor records.
+
+The CLI and Streamlit are adapters. They do not contain domain decisions and Streamlit never shells
+out to the CLI. Python 3 never imports the vendored Python-2 modules.
+
+## Runtime boundary
+
+There is no Docker socket, `docker exec`, internal HTTP service, queue, scheduler, database, worker,
+or spool. A submitted operation runs synchronously with its Streamlit session. Unique scratch
+directories allow independent sessions to compute concurrently, sharing container CPU and memory.
+An interrupted active operation may be rerun; only completed, atomically published results persist.
+
+The host-side Compose port defaults to loopback. Setting the host publish address to `0.0.0.0` is a
+deployment decision, not an automatic fallback. Version 1 has no authentication and makes no claim
+of process-level egress isolation between accession retrieval and the legacy engine.
+
+## Storage boundary
+
+- `/scratch`: fast, disposable uploads, downloads, unpacking, tool temporary files, and active runs.
+- `/genomes`: durable, immutable normalized inputs, indexes, manifests, and short-lived `.staging`.
+- `/results`: durable completed guide/Homarm artifacts and short-lived `.staging`.
+
+Expensive work completes in scratch. Publication then creates `.staging/<id>` on the destination
+volume, copies the final artifact set, verifies copied checksums, and atomically renames it to a
+final sibling. Normal failures remove their own staging directory. Startup and the administrative
+`cleanup-staging` command remove leftovers because no operation survives a container restart.
+Selectors ignore dot-prefixed staging/partial paths.
+
+There is no long-running publication lock. The brief's more specific rule governs: a final
+no-overwrite check plus same-volume atomic publication is the concurrency boundary. Concurrent
+preparation of one genome ID is outside expected use; exactly one publication can win.
+
+Only genome-preparation APIs receive a registry publication capability. Guide design and Homarm
+receive validated read-only paths and must leave every manifest-declared checksum unchanged. No
+online genome removal exists; administrators stop the application before destructive removal.
+
+## Pinned-engine genome artifacts
+
+Inspection applies to CHOPCHOP commit `a5638846852368ceb524241261fcfcf774942edf`:
+
+- Version-1 guide requests always use `-F`, so `parseFastaTarget` reads the submitted target while
+  off-target enumeration still calls Bowtie 1 with `<BOWTIE_INDEX_DIR>/<genome_id>`.
+- Bacterial/yeast Bowtie 1 preparation therefore publishes the six small-index files
+  `.1.ebwt`, `.2.ebwt`, `.3.ebwt`, `.4.ebwt`, `.rev.1.ebwt`, and `.rev.2.ebwt` under one declared
+  prefix. Large `.ebwtl` indexes are outside the governed scale limit.
+- A normalized reference FASTA and `.fai` are durable source/reference artifacts used by Homarm and
+  JBrowse. Homarm may additionally declare a version-bound minimap2 `.mmi` index in manifest v1.
+- `.2bit` and `.gene_table` are needed by upstream coordinate/gene targeting, not the governed
+  FASTA target path. Upstream also reaches `.2bit` for GenBank and non-FASTA primer output; GenBank
+  and those coordinate/primer paths are not exposed in version 1.
+- Isoform indexes, `.mt` files, SQL data, and transcriptome modes are not version-1 capabilities.
+
+Milestone 2 closes this static inspection with a real Python-2 engine run against a genome published
+from the strict manifest. Any newly discovered required artifact demands an explicit schema change,
+not an undeclared file copied into the registry.

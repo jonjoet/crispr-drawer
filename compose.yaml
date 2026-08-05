@@ -1,0 +1,33 @@
+name: crispr-drawer
+
+services:
+  app:
+    image: crispr-drawer:local
+    build:
+      context: .
+      target: python3-runtime
+      args:
+        VCS_REF: ${CRISPR_DRAWER_VCS_REF:-unknown}
+    user: "10001:10001"
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${CRISPR_DRAWER_BIND_ADDRESS:-127.0.0.1}:${CRISPR_DRAWER_PORT:-8501}:8501"
+    environment:
+      CRISPR_DRAWER_SCRATCH: /scratch
+      CRISPR_DRAWER_GENOMES: /genomes
+      CRISPR_DRAWER_RESULTS: /results
+    volumes:
+      - scratch:/scratch
+      - genomes:/genomes
+      - results:/results
+    tmpfs:
+      - /tmp:size=64m,uid=10001,gid=10001,mode=1770
+      - /home/crispr:size=16m,uid=10001,gid=10001,mode=0700
+    restart: unless-stopped
+
+volumes:
+  scratch:
+  genomes:
+  results:
