@@ -36,13 +36,17 @@ compose.yaml              one application service and three storage volumes
 
 No host Python environment is supported or required.
 The Docker base is digest-pinned and runtime/development dependency locks record every resolved
-Python package used by the image.
+Python package used by the image. The milestone gate refuses a dirty tree and builds from a Git
+archive of `HEAD`, so a passing image is evidence about the commit rather than untracked checkout
+content.
 
 ```bash
 docker build --target test -t crispr-drawer:test .
 docker run --rm crispr-drawer:test
 docker run --rm crispr-drawer:test ruff check src tests streamlit_app
 docker run --rm crispr-drawer:test mypy src
+# From a clean committed tree, run the commit-admission gate:
+./scripts/verify-m0.sh
 ```
 
 Render the deployment configuration and start the UI:
