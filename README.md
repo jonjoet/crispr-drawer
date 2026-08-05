@@ -46,7 +46,8 @@ No host Python environment is supported or required.
 The Docker base is digest-pinned and runtime/development dependency locks record every resolved
 Python package used by the image. The milestone gate refuses a dirty tree and builds from a Git
 archive of `HEAD`, so a passing image is evidence about the commit rather than untracked checkout
-content.
+content. The test target alone installs a hash-pinned Azimuth 2.0 reference package for the
+independent Rule Set 2/no-position acceptance check; the production runtime does not include it.
 
 ```bash
 docker build --target test -t crispr-drawer:test .

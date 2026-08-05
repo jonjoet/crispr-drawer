@@ -1,0 +1,14 @@
+Azimuth==2.0 \
+    --hash=sha256:4e2e8af9442600bdefd69c8e95269b2e2a1fd6d80b0709c8c54d2a96521983c7
+backports.functools-lru-cache==1.6.6 \
+    --hash=sha256:77e27d0ffbb463904bdd5ef8b44363f6cd5ef503e664b3f599a3bf5843ed37cf
+cycler==0.10.0 \
+    --hash=sha256:1d8a5ae1ff6c5cf9b93e8811e581232ad8920aeec647c37316ceac982b08cb2d
+kiwisolver==1.1.0 \
+    --hash=sha256:05b5b061e09f60f56244adc885c4a7867da25ca387376b02c1efc29cc16bcd0f
+matplotlib==2.2.5 \
+    --hash=sha256:57077b4023f1af0151b6b580bccfcff2e3ec1e0f689ef58e4d1e751cdfbf13f0
+pyparsing==2.4.7 \
+    --hash=sha256:ef9d7589ef3c200abe66653d3f1ab1033c3c419ae9b9bdb1240a85b024efc88b
+subprocess32==3.5.4 \
+    --hash=sha256:e45d985aef903c5b7444d34350b05da91a9e0ea015415ab45a21212786c649d0

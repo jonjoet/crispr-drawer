@@ -11,6 +11,7 @@ import unittest
 from StringIO import StringIO
 
 
+os.environ["MPLBACKEND"] = "Agg"
 CHOPCHOP_HOME = os.environ.get("CHOPCHOP_HOME", "/opt/chopchop")
 sys.path.insert(0, CHOPCHOP_HOME)
 sys.path[0] = CHOPCHOP_HOME
@@ -125,8 +126,21 @@ class ScoringChecks(unittest.TestCase):
             engine.doench_2016_configuration_error(engine.CRISPR, "NGG", False)
         )
 
-    def test_doench_fixed_window_and_boundary(self):
+    def test_doench_matches_independent_ruleset2_nopos_and_isolates_boundary(self):
+        import numpy
+        import azimuth.model_comparison as azimuth_reference
+
         window = "ACCTATCGATGCTGATGCTAGATAAGGTTG"
+        model_path = os.path.join(
+            CHOPCHOP_HOME, "models", "Doench_2016_18.01_model_nopos.pickle"
+        )
+        reference_score = float(
+            azimuth_reference.predict(
+                numpy.array([window]), None, None, model_file=model_path
+            )[0]
+        ) * 100
+        self.assertAlmostEqual(reference_score, 51.809852718626, places=8)
+
         eligible = Candidate("NNNN" + window, 20, "doench")
         eligible.downstream5prim = window[:4]
         eligible.strandedGuideSeq = window[4:-3]
@@ -138,7 +152,7 @@ class ScoringChecks(unittest.TestCase):
 
         engine.score_doench_2016([eligible, boundary], CHOPCHOP_HOME)
         self.assertAlmostEqual(
-            eligible.CoefficientsScore["DOENCH_2016"], 51.809852718626, places=8
+            eligible.CoefficientsScore["DOENCH_2016"], reference_score, places=8
         )
         self.assertIsNone(boundary.CoefficientsScore["DOENCH_2016"])
         self.assertIn("three downstream", boundary.scoringUnavailableReason["DOENCH_2016"])

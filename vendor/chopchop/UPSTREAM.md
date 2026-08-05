@@ -74,12 +74,23 @@ preserve the numeric score and use `NA` only for unavailable candidates. The ope
 freezes both forms for `gene:581`: raw `96.57281494140625` and deployed integer `97`. Acceptance
 checks the raw model result and the documented legacy rounding explicitly.
 
+The Doench compatibility check independently invokes the official
+[MicrosoftResearch/Azimuth](https://github.com/MicrosoftResearch/Azimuth) 2.0 release (tag commit
+`73522accfde9d609563231efcc5f3b284af78566`) through its public `model_comparison.predict` entry
+point. It supplies the same `ACCTATCGATGCTGATGCTAGATAAGGTTG` 30-mer and CHOPCHOP's exact
+`Doench_2016_18.01_model_nopos.pickle` asset. Azimuth returns `0.518098527186258`; the patched
+CHOPCHOP helper returns the identical percentage `51.809852718626`. The official Azimuth 2.0 sdist
+and its otherwise-unneeded import dependencies are hash-locked in
+`requirements-azimuth-reference.txt` and installed only in the Docker `test` stage, not the
+production runtime.
+
 `tests/legacy/chopchop_scoring_checks.py` runs under the frozen Python 2.7 image. It covers IUPAC
 containment, mixed eligible/boundary/ambiguous candidates, unavailable-reason warnings, zero versus
 unavailable, missing assets, selected-only Doench composite adjustment, incompatible PAM rejection,
 the KIM authors' 23-base example (`55.699310302734`), a local 21-base regression baseline
 (`53.469837188721`), the independent operator fixture's 21-base raw/deployed pair
-(`96.57281494140625` / `97`), and a fixed Doench window (`51.809852718626`). A real-engine test also
+(`96.57281494140625` / `97`), and the independently reproduced Doench window
+(`51.809852718626`). A real-engine test also
 proves `TTTM` enumerates only `TTTA`/`TTTC`, `TTTN` additionally enumerates `TTTG`/`TTTT`, and shared
 candidates receive identical KIM scores. The corrected boundary candidate and the complete 82/83
 operator audit are recorded in `tests/fixtures/kim/deployed_fakegene.json` and

@@ -74,8 +74,10 @@ CMD ["streamlit", "run", "streamlit_app/Home.py", "--server.address=0.0.0.0", "-
 FROM python3-runtime AS test
 
 USER root
-COPY requirements-dev.txt ./
+COPY requirements-dev.txt requirements-azimuth-reference.txt ./
 RUN python3 -m pip install -r requirements-dev.txt
+RUN python2.7 -m pip install --require-hashes --no-deps \
+        -r requirements-azimuth-reference.txt
 COPY tests/ ./tests/
 USER 10001:10001
 

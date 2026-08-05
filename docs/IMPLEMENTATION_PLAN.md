@@ -168,9 +168,11 @@ The operator-supplied 21-base KIM gate was resolved on 2026-08-05. For `gene:581
 score is `96.57281494140625` and legacy `%.0f` rendering is `97`. Across the supplied `TTTN` run, 82
 eligible candidates match the deployed integers; the sole deliberate difference is boundary
 candidate `gene:923`, which the corrected runtime marks `NA` because five downstream context bases
-are unavailable instead of reproducing the shifted deployed score `23`. Full Milestone 2 still
-requires an independently invoked upstream Rule Set 2/no-position reference acceptance before its
-local value is treated as a compatibility baseline.
+are unavailable instead of reproducing the shifted deployed score `23`. The final Rule Set 2 gate
+was resolved on 2026-08-05 by independently invoking the official Azimuth 2.0 no-position predictor
+with the identical `ACCTATCGATGCTGATGCTAGATAAGGTTG` window and CHOPCHOP model asset. Azimuth's
+`0.518098527186258` output matches the patched engine's `51.809852718626` percentage exactly at the
+frozen precision. This completes Milestone 2 acceptance.
 
 ## Milestone 3 — guide exports and target-local JBrowse bundles
 
