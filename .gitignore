@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+*.so
+.coverage
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+htmlcov/
+node_modules/
+.streamlit/secrets.toml
+
+# Local bind-mount targets. Durable acceptance artifacts belong under
+# /mnt/internal_hdd/claude_code/tmp/crispr-drawer/ with a commit-matched RUN.txt.
+.local-volumes/
