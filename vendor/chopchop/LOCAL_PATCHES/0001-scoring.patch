@@ -1,0 +1,342 @@
+--- a/chopchop.py
++++ b/chopchop.py
+@@ -201,6 +201,11 @@
+         "ISOFORM_ERROR" : 8}
+ 
+ 
++def format_efficiency(value):
++    """Keep a genuine zero distinct from a scorer-unavailable candidate."""
++    return "NA" if value is None else "%.2f" % value
++
++
+ # PRIMER3 OPTIONS
+ PRIMER3_CONFIG = {"PRIMER_OPT_SIZE" : "22",
+                   "PRIMER_MIN_SIZE" : "18",
+@@ -530,6 +535,7 @@
+                                   "G_20": 0,
+                                   "ALKAN_2018": 0,
+                                   "ZHANG_2019": 0}
++        self.scoringUnavailableReason = {}
+         self.repProfile = None # Shen et al 2018 prediction of repair profile
+         self.repStats = None
+ 
+@@ -573,7 +579,7 @@
+                 self.CoefficientsScore["ALKAN_2018"],
+                 self.CoefficientsScore["ZHANG_2019"])
+         else:
+-            return "%s\t%s:%s\t%s\t%.0f\t%s\t%s\t%s\t%s\t%s\t%.2f" % (self.strandedGuideSeq,
++            return "%s\t%s:%s\t%s\t%.0f\t%s\t%s\t%s\t%s\t%s\t%s" % (self.strandedGuideSeq,
+                                                                           self.chrom,
+                                                                           self.start,
+                                                                           self.strand,
+@@ -583,7 +589,7 @@
+                                                                           self.offTargetsMM[1],
+                                                                           self.offTargetsMM[2],
+                                                                           ">=" + str(self.offTargetsMM[3]) if self.isKmaxed else self.offTargetsMM[3],
+-                                                                          self.CoefficientsScore[self.scoringMethod])
++                                                                          format_efficiency(self.CoefficientsScore[self.scoringMethod]))
+ 
+     def calcSelfComplementarity(self, scoreSelfComp, backbone_regions, PAM, replace5prime = None):
+         if replace5prime:
+@@ -622,13 +628,14 @@
+ class Cpf1(Guide):
+     def __init__(self, *args, **kwargs):
+         super(Cpf1, self).__init__(*args, **kwargs)
+-        self.CoefficientsScore = 0 # KIM_2018
++        self.CoefficientsScore = None # KIM_2018
++        self.scoringUnavailableReason = None
+ 
+     def __str__(self):
+         self.sort_offTargets()
+-        return "%s\t%s:%s\t%s\t%.0f\t%s\t%.0f\t%s\t%s\t%s\t%s" % (self.strandedGuideSeq, self.chrom, self.start,
++        return "%s\t%s:%s\t%s\t%.0f\t%s\t%s\t%s\t%s\t%s\t%s" % (self.strandedGuideSeq, self.chrom, self.start,
+                                                                   self.strand, self.GCcontent, self.folding,
+-                                                                  self.CoefficientsScore,
++                                                                  format_efficiency(self.CoefficientsScore),
+                                                                   self.offTargetsMM[0], self.offTargetsMM[1],
+                                                                   self.offTargetsMM[2],
+                                                                   ">=" + str(self.offTargetsMM[3]) if self.isKmaxed else
+@@ -1778,6 +1785,133 @@
+     return new_comb
+ 
+ 
++def pam_is_iupac_subset(requested, supported):
++    """Return whether every concrete requested PAM belongs to the model PAM language."""
++    requested = requested.upper()
++    supported = supported.upper()
++    if len(requested) != len(supported):
++        return False
++    try:
++        return all(set(codes[request]) <= set(codes[model])
++                   for request, model in zip(requested, supported))
++    except KeyError:
++        return False
++
++
++def kim_2018_window(guide):
++    """Build CHOPCHOP's exact 34-base KIM window or explain boundary unavailability."""
++    guide_seq = str(guide.strandedGuideSeq)
++    upstream_required = 4
++    downstream_required = 34 - upstream_required - len(guide_seq)
++    if downstream_required < 0:
++        raise ValueError("KIM_2018 guide plus PAM exceeds the 30-base model body")
++    if len(guide.downstream5prim) < upstream_required:
++        return None, "KIM_2018 requires four upstream context bases"
++    if len(guide.downstream3prim) < downstream_required:
++        return None, "KIM_2018 requires %d downstream context bases" % downstream_required
++    window = (guide.downstream5prim[-upstream_required:] + guide_seq +
++              guide.downstream3prim[:downstream_required])
++    if len(window) != 34:
++        raise ValueError("KIM_2018 assembled a non-34-base model window")
++    return window, None
++
++
++def score_kim_2018(results, model_root=None):
++    """Score eligible candidates; boundary candidates remain explicitly unavailable."""
++    if model_root is None:
++        model_root = f_p
++    os.environ['KERAS_BACKEND'] = 'theano'
++    from keras.models import Model
++    from keras.layers import Input
++    from keras.layers.core import Dense, Dropout, Flatten
++    from keras.layers.convolutional import Convolution1D, AveragePooling1D
++
++    seq_input = Input(shape=(34, 4))
++    convolution = Convolution1D(80, 5, activation='relu')(seq_input)
++    pooling = AveragePooling1D(2)(convolution)
++    flattened = Flatten()(pooling)
++    dense1 = Dense(80, activation='relu')(Dropout(0.3)(flattened))
++    dense2 = Dense(40, activation='relu')(Dropout(0.3)(dense1))
++    dense3 = Dense(40, activation='relu')(Dropout(0.3)(dense2))
++    output = Dense(1, activation='linear')(Dropout(0.3)(dense3))
++    model = Model(inputs=[seq_input], outputs=[output])
++    model.load_weights(os.path.join(model_root, 'models', 'Seq_deepCpf1_weights.h5'))
++
++    eligible = []
++    windows = []
++    for guide in results:
++        guide.CoefficientsScore = None
++        window, reason = kim_2018_window(guide)
++        guide.scoringUnavailableReason = reason
++        if window is not None:
++            eligible.append(guide)
++            windows.append(window)
++    if not eligible:
++        return
++
++    one_hot = numpy.zeros((len(windows), 34, 4), dtype=int)
++    base_index = {'A': 0, 'C': 1, 'G': 2, 'T': 3}
++    for row, window in enumerate(windows):
++        for column, base in enumerate(window.upper()):
++            if base not in base_index:
++                raise ValueError("KIM_2018 model window contains non-concrete base %r" % base)
++            one_hot[row, column, base_index[base]] = 1
++    scores = model.predict([one_hot], batch_size=50, verbose=0)
++    if len(scores) != len(eligible):
++        raise ValueError("KIM_2018 returned the wrong number of scores")
++    for guide, score in zip(eligible, scores):
++        guide.CoefficientsScore = float(score[0])
++        guide.score -= (guide.CoefficientsScore / 100) * SCORE['COEFFICIENTS']
++
++
++def score_doench_2016(results, model_root=None):
++    """Score complete 30-base windows while preserving boundary-unavailable candidates."""
++    if model_root is None:
++        model_root = f_p
++    with open(os.path.join(model_root, 'models', 'Doench_2016_18.01_model_nopos.pickle'), 'rb') as handle:
++        model, learn_options = pickle.load(handle)
++    learn_options["V"] = 2
++
++    eligible = []
++    sequences = []
++    for guide in results:
++        guide.CoefficientsScore["DOENCH_2016"] = None
++        upstream = guide.downstream5prim + guide.strandedGuideSeq[:-len(guide.PAM)]
++        pam = guide.strandedGuideSeq[-len(guide.PAM):]
++        downstream = guide.downstream3prim
++        if len(upstream) < 24 or len(pam) != 3 or len(downstream) < 3:
++            guide.scoringUnavailableReason["DOENCH_2016"] = (
++                "DOENCH_2016 requires 24 upstream/body, three PAM, and three downstream bases"
++            )
++            continue
++        eligible.append(guide)
++        sequences.append(upstream[-24:] + pam + downstream[:3])
++    if not eligible:
++        return
++
++    sequence_array = numpy.array(sequences)
++    xdf = pandas.DataFrame(columns=[u'30mer', u'Strand'],
++                           data=zip(sequence_array, numpy.repeat('NA', len(sequence_array))))
++    gene_position = pandas.DataFrame(
++        columns=[u'Percent Peptide', u'Amino Acid Cut position'],
++        data=zip(numpy.ones(len(sequence_array)) * -1, numpy.ones(len(sequence_array)) * -1))
++    feature_sets = feat.featurize_data(xdf, learn_options, pandas.DataFrame(), gene_position,
++                                       pam_audit=True, length_audit=False)
++    inputs = concatenate_feature_sets(feature_sets)[0]
++    outputs = model.predict(inputs)
++    if len(outputs) != len(eligible):
++        raise ValueError("DOENCH_2016 returned the wrong number of scores")
++    for guide, output_score in zip(eligible, outputs):
++        output_score = min(1, max(0, output_score))
++        guide.CoefficientsScore["DOENCH_2016"] = float(output_score) * 100
++        guide.score -= output_score * SCORE['COEFFICIENTS']
++
++
++def fail_selected_scorer(method, error):
++    sys.stderr.write("%s scoring failed: %s\n" % (method, error))
++    sys.exit(EXIT['PYTHON_ERROR'])
++
++
+ #####################
+ ##
+ ## CPF1 SPECIFIC FUNCTIONS
+@@ -3046,126 +3180,31 @@
+             pass
+ 
+ 
+-    if (args.scoringMethod == "KIM_2018" or args.scoringMethod == "ALL") and args.PAM in "TTTN" \
+-            and not ISOFORMS and args.MODE == CPF1:
+-        # noinspection PyBroadException
++    kim_requested = args.scoringMethod == "KIM_2018"
++    kim_eligible = (not ISOFORMS and args.MODE == CPF1 and
++                    pam_is_iupac_subset(args.PAM, "TTTN"))
++    if kim_requested and not kim_eligible:
++        fail_selected_scorer("KIM_2018", "requires Cpf1 and a same-length PAM subset of TTTN")
++    if (kim_requested or args.scoringMethod == "ALL") and kim_eligible:
+         try:
+             with warnings.catch_warnings(record=True):
+                 warnings.simplefilter("ignore")
++                score_kim_2018(results)
++        except Exception as error:
++            fail_selected_scorer("KIM_2018", error)
+ 
+-                os.environ['KERAS_BACKEND'] = 'theano'
+-                stderr = sys.stderr # keras prints welcome message to stderr! lolz!
+-                sys.stderr = open(os.devnull, 'w')
+-
+-                from keras.models import Model
+-                from keras.layers import Input
+-                from keras.layers.merge import Multiply
+-                from keras.layers.core import Dense, Dropout, Activation, Flatten
+-                from keras.layers.convolutional import Convolution1D, AveragePooling1D
+-                sys.stderr = stderr
+-
+-                seq_deep_cpf1_input_seq = Input(shape=(34, 4))
+-                seq_deep_cpf1_c1 = Convolution1D(80, 5, activation='relu')(seq_deep_cpf1_input_seq)
+-                seq_deep_cpf1_p1 = AveragePooling1D(2)(seq_deep_cpf1_c1)
+-                seq_deep_cpf1_f = Flatten()(seq_deep_cpf1_p1)
+-                seq_deep_cpf1_do1 = Dropout(0.3)(seq_deep_cpf1_f)
+-                seq_deep_cpf1_d1 = Dense(80, activation='relu')(seq_deep_cpf1_do1)
+-                seq_deep_cpf1_do2 = Dropout(0.3)(seq_deep_cpf1_d1)
+-                seq_deep_cpf1_d2 = Dense(40, activation='relu')(seq_deep_cpf1_do2)
+-                seq_deep_cpf1_do3 = Dropout(0.3)(seq_deep_cpf1_d2)
+-                seq_deep_cpf1_d3 = Dense(40, activation='relu')(seq_deep_cpf1_do3)
+-                seq_deep_cpf1_do4 = Dropout(0.3)(seq_deep_cpf1_d3)
+-                seq_deep_cpf1_output = Dense(1, activation='linear')(seq_deep_cpf1_do4)
+-                seq_deep_cpf1 = Model(inputs=[seq_deep_cpf1_input_seq], outputs=[seq_deep_cpf1_output])
+-                seq_deep_cpf1.load_weights(f_p + '/models/Seq_deepCpf1_weights.h5')
+-
+-                # process data
+-                data_n = len(results)
+-                one_hot = numpy.zeros((data_n, 34, 4), dtype=int)
+-
+-                for l in range(0, data_n):
+-                    prim5 = results[l].downstream5prim[-4:]
+-                    if len(prim5) < 4: # cover weird genomic locations
+-                        prim5 = "N" * (4 - len(prim5)) + prim5
+-                    guide_seq = results[l].strandedGuideSeq
+-                    prim3 = results[l].downstream3prim[:6]
+-                    if len(prim3) < 6:
+-                        prim5 = "N" * (6 - len(prim5)) + prim5
+-                    seq = prim5 + guide_seq + prim3
+-
+-                    for i in range(34):
+-                        if seq[i] in "Aa":
+-                            one_hot[l, i, 0] = 1
+-                        elif seq[i] in "Cc":
+-                            one_hot[l, i, 1] = 1
+-                        elif seq[i] in "Gg":
+-                            one_hot[l, i, 2] = 1
+-                        elif seq[i] in "Tt":
+-                            one_hot[l, i, 3] = 1
+-                        elif seq[i] in "Nn": # N will activate all nodes
+-                            one_hot[l, i, 0] = 1
+-                            one_hot[l, i, 1] = 1
+-                            one_hot[l, i, 2] = 1
+-                            one_hot[l, i, 3] = 1
+-
+-                seq_deep_cpf1_score = seq_deep_cpf1.predict([one_hot], batch_size=50, verbose=0)
+ 
+-            for i, guide in enumerate(results):
+-                guide.CoefficientsScore = seq_deep_cpf1_score[i][0]
+-                guide.score -= (guide.CoefficientsScore / 100) * SCORE['COEFFICIENTS']
+-        except:
+-            pass
+-
+-
+-    if (args.scoringMethod == "DOENCH_2016" or args.scoringMethod == "ALL") and not ISOFORMS and args.MODE == CRISPR:
+-        # noinspection PyBroadException
++    doench_requested = args.scoringMethod == "DOENCH_2016"
++    doench_eligible = not ISOFORMS and args.MODE == CRISPR
++    if doench_requested and not doench_eligible:
++        fail_selected_scorer("DOENCH_2016", "requires Cas9 CRISPR mode")
++    if (doench_requested or args.scoringMethod == "ALL") and doench_eligible:
+         try:
+             with warnings.catch_warnings(record=True):
+                 warnings.simplefilter("ignore")
+-                with open(f_p + '/models/Doench_2016_18.01_model_nopos.pickle', 'rb') as f:
+-                    model = pickle.load(f)
+-
+-            model, learn_options = model
+-            learn_options["V"] = 2
+-
+-            results_ok = []
+-            sequences_d2016 = []
+-            for i, guide in enumerate(results):
+-                seq_d2016 = guide.downstream5prim + guide.strandedGuideSeq[:-len(guide.PAM)]
+-                pam_d2016 = guide.strandedGuideSeq[-len(guide.PAM):]
+-                tail_d2016 = guide.downstream3prim
+-                if len(seq_d2016) < 24 or len(pam_d2016) < 3 or len(tail_d2016) < 3:
+-                    results_ok.append(False)
+-                else:
+-                    results_ok.append(True)
+-                    dada = seq_d2016[-24:] + pam_d2016 + tail_d2016[:3]
+-                    sequences_d2016.append(dada)
+-
+-
+-            sequences_d2016 = numpy.array(sequences_d2016)
+-            xdf = pandas.DataFrame(columns=[u'30mer', u'Strand'],
+-                                   data=zip(sequences_d2016, numpy.repeat('NA', sequences_d2016.shape[0])))
+-            gene_position = pandas.DataFrame(columns=[u'Percent Peptide', u'Amino Acid Cut position'],
+-                                             data=zip(numpy.ones(sequences_d2016.shape[0]) * -1,
+-                                                      numpy.ones(sequences_d2016.shape[0]) * -1))
+-            feature_sets = feat.featurize_data(xdf, learn_options, pandas.DataFrame(), gene_position, pam_audit=True,
+-                                               length_audit=False)
+-            inputs = concatenate_feature_sets(feature_sets)[0]
+-            outputs = model.predict(inputs)
+-
+-            j = 0
+-            for i, guide in enumerate(results):
+-                if results_ok[i]:
+-                    if outputs[j] > 1:
+-                        outputs[j] = 1
+-                    elif outputs[j] < 0:
+-                        outputs[j] = 0
+-                    guide.CoefficientsScore["DOENCH_2016"] = outputs[j] * 100
+-                    j += 1
+-                    if args.scoringMethod == "DOENCH_2016":
+-                        guide.score -= (guide.CoefficientsScore["DOENCH_2016"] / 100) * SCORE['COEFFICIENTS']
+-        except:
+-            pass
++                score_doench_2016(results)
++        except Exception as error:
++            fail_selected_scorer("DOENCH_2016", error)
+ 
+ 
+     if args.repairPredictions is not None and not ISOFORMS and args.MODE == CRISPR:
+@@ -3392,5 +3431,3 @@
+ 
+ if __name__ == '__main__':
+     main()
+-
+-

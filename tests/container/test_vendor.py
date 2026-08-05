@@ -12,13 +12,23 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
         digest, relative = line.split("  ", 1)
         expected[Path(relative)] = digest
 
-    local_metadata = {Path("UPSTREAM.md"), Path("UPSTREAM_FILES.sha256")}
+    local_metadata = {
+        Path("UPSTREAM.md"),
+        Path("UPSTREAM_FILES.sha256"),
+        Path("chopchop.runtime.py"),
+    }
     actual = {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
+    local_metadata.update(path for path in actual if path.parts[0] == "LOCAL_PATCHES")
     assert actual - local_metadata == set(expected)
     assert not any(path.name == ".git" for path in root.rglob("*"))
 
     for relative, digest in expected.items():
         assert hashlib.sha256((root / relative).read_bytes()).hexdigest() == digest
+
+    runtime = root / "chopchop.runtime.py"
+    assert hashlib.sha256(runtime.read_bytes()).hexdigest() == (
+        "46c8ab28d20f0608e4171652c2e94ad834536cf63a94f4c95b3faf527dd8b4be"
+    )
 
 
 def test_required_upstream_programs_remain_executable() -> None:

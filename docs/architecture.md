@@ -8,7 +8,9 @@ three process-local domains behind a shared modern Python library:
 3. Homarm reads one ready genome and invokes local minimap2 for complete donor records.
 
 The CLI and Streamlit are adapters. They do not contain domain decisions and Streamlit never shells
-out to the CLI. Python 3 never imports the vendored Python-2 modules.
+out to the CLI. Python 3 never imports the vendored Python-2 modules. The image carries a
+digest-pinned Python 2.7 interpreter and hash-locked binary scoring stack solely for the CHOPCHOP
+subprocess; the modern application remains Python 3.12.
 
 ## Runtime boundary
 

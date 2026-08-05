@@ -1,5 +1,24 @@
 # syntax=docker/dockerfile:1.7
 
+FROM python:2.7.18-slim-buster@sha256:6c1ffdff499e29ea663e6e67c9b6b9a3b401d554d2c9f061f9a45344e3992363 AS chopchop-runtime
+
+ENV KERAS_BACKEND=theano \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PIP_NO_CACHE_DIR=1 \
+    THEANO_FLAGS=blas.ldflags=,cxx=
+
+COPY requirements-chopchop-binary.txt requirements-chopchop-theano.txt /
+RUN python -m pip install --require-hashes --only-binary=:all: --no-deps \
+        -r /requirements-chopchop-binary.txt \
+    && python -m pip install --require-hashes --no-deps -r /requirements-chopchop-theano.txt
+
+COPY vendor/chopchop/ /opt/chopchop/
+RUN cp /opt/chopchop/chopchop.py /opt/chopchop/chopchop.runtime.py \
+    && python /opt/chopchop/LOCAL_PATCHES/apply.py \
+        /opt/chopchop/chopchop.runtime.py \
+        /opt/chopchop/LOCAL_PATCHES/0001-scoring.patch \
+    && python -c "import keras, sklearn, theano; print(keras.__version__, sklearn.__version__, theano.__version__)"
+
 FROM python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 AS python3-runtime
 
 ARG VCS_REF=unknown
@@ -13,7 +32,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CRISPR_DRAWER_SCRATCH=/scratch \
     CRISPR_DRAWER_GENOMES=/genomes \
     CRISPR_DRAWER_RESULTS=/results \
-    CHOPCHOP_HOME=/opt/chopchop
+    CHOPCHOP_HOME=/opt/chopchop \
+    CHOPCHOP_PYTHON=/usr/local/bin/python2.7 \
+    KERAS_BACKEND=theano \
+    THEANO_FLAGS=blas.ldflags=,cxx=
 
 RUN groupadd --gid 10001 crispr \
     && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin crispr \
@@ -29,9 +51,16 @@ COPY pyproject.toml README.md LICENSE ./
 COPY src/ ./src/
 COPY streamlit_app/ ./streamlit_app/
 COPY scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
-COPY vendor/chopchop/ /opt/chopchop/
+COPY --from=chopchop-runtime /usr/local/bin/python2.7 /usr/local/bin/python2.7
+COPY --from=chopchop-runtime /usr/local/lib/libpython2.7.so.1.0 /usr/local/lib/libpython2.7.so.1.0
+COPY --from=chopchop-runtime /usr/local/lib/python2.7/ /usr/local/lib/python2.7/
+COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1 /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1
+COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libssl.so.1.1 /usr/lib/x86_64-linux-gnu/libssl.so.1.1
+COPY --from=chopchop-runtime /opt/chopchop/ /opt/chopchop/
 
-RUN python3 -m pip install --no-deps .
+RUN ldconfig \
+    && python2.7 -c "import keras, sklearn, theano; print(keras.__version__, sklearn.__version__, theano.__version__)" \
+    && python3 -m pip install --no-deps .
 
 USER 10001:10001
 EXPOSE 8501

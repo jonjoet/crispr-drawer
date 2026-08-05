@@ -13,8 +13,9 @@
 
 The tree and archive identifiers above describe the original upstream revision.
 `UPSTREAM_FILES.sha256` covers the 13 upstream files retained in this subset. Container
-tests reject missing, added, or modified upstream files except the two additive local provenance
-files `UPSTREAM.md` and `UPSTREAM_FILES.sha256`.
+tests reject missing, added, or modified upstream files. Additive local provenance and patch files
+live in `UPSTREAM.md`, `UPSTREAM_FILES.sha256`, and `LOCAL_PATCHES/`; the image generates the
+separately checksummed `chopchop.runtime.py` and leaves upstream `chopchop.py` byte-exact.
 
 This historical revision omits the upstream Bowtie programs and DeepCpf1 weights.
 Build instructions in this revision may depend on files from the original import.
@@ -44,11 +45,23 @@ to close this static enumeration.
 
 ## Local patches
 
-None in Milestone 0. Required later patches are:
+`LOCAL_PATCHES/0001-scoring.patch` applies only to the generated runtime copy. Its exact upstream
+input SHA-256 is `fd4b499c282ff7975ccf8e56122ba362741fc889c25912e0e39dc9faa0a9c671`; its
+patched output SHA-256 is
+`46c8ab28d20f0608e4171652c2e94ad834536cf63a94f4c95b3faf527dd8b4be`. The checksummed
+Python-2-compatible applier refuses any other input or output.
 
-1. replace the KIM `args.PAM in "TTTN"` gate with true same-length IUPAC-language subset checking;
-2. correct the 3-prime padding target; and
-3. isolate boundary-context unavailability per candidate while making selected-scorer
-   dependency/model/load/batch failures fatal and actionable.
+The patch:
 
-Each applied patch will record its exact diff rationale and acceptance tests here.
+1. replaces the KIM `args.PAM in "TTTN"` gate with same-length IUPAC-language subset checking;
+2. constructs exactly 34 KIM bases for each guide length and marks incomplete boundary context
+   unavailable instead of padding/shifting a model window or abandoning the batch;
+3. keeps genuine zero distinct from `NA`, and makes selected-scorer import/model/load/inference
+   failures fatal with the scorer name; and
+4. applies the same boundary/fatal split to the pinned Doench 2016 model.
+
+`tests/legacy/chopchop_scoring_checks.py` runs under the frozen Python 2.7 image. It covers IUPAC
+containment, mixed eligible/boundary candidates, zero versus unavailable, missing assets, the KIM
+authors' 23-base example (`55.699310302734`), an explicitly local—not deployed—21-base baseline
+(`53.469837188721`), and a fixed Doench window (`51.809852718626`). The deployed 21-base expected
+value remains user-gated and is not inferred from the local baseline.

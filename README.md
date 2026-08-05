@@ -45,6 +45,7 @@ content.
 ```bash
 docker build --target test -t crispr-drawer:test .
 docker run --rm crispr-drawer:test
+docker run --rm crispr-drawer:test python2.7 tests/legacy/chopchop_scoring_checks.py
 docker run --rm crispr-drawer:test ruff check src tests streamlit_app
 docker run --rm crispr-drawer:test mypy src
 # From a clean committed tree, run the commit-admission gate:
