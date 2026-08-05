@@ -17,6 +17,7 @@ from crispr_drawer.fasta import FASTA_LINE_BASES, GenomeLimits, normalize_fasta,
 from crispr_drawer.files import (
     artifact_record,
     read_manifest,
+    sha256_file,
     verify_manifest_inventory,
     write_manifest,
 )
@@ -36,6 +37,24 @@ from crispr_drawer.publication import cleanup_staging, publish_tree
 class RegistryIssue:
     entry_name: str
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedGuideGenome:
+    """Read-only, point-of-use-verified Bowtie view for guide design."""
+
+    genome_id: str
+    index_directory: Path
+    index_name: str
+    manifest_sha256: str
+    index_artifacts: tuple[VerifiedGuideArtifact, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedGuideArtifact:
+    path: Path
+    bytes: int
+    sha256: str
 
 
 class GenomeRegistry:
@@ -112,6 +131,38 @@ class GenomeRegistry:
         if path.is_symlink() or not path.is_dir():
             raise ManifestValidationError(f"ready genome does not exist: {genome_id}")
         return self._inspect_path(path)
+
+    def resolve_for_guide_design(self, genome_id: str) -> VerifiedGuideGenome:
+        """Verify the manifest and exact Bowtie artifacts without exposing registry mutation."""
+
+        manifest = self.inspect(genome_id)
+        root = self.storage.genomes / genome_id
+        expected = {
+            manifest.preparation.bowtie_index_prefix + suffix
+            for suffix in BOWTIE_SMALL_INDEX_SUFFIXES
+        }
+        declared = {
+            record.path: record
+            for record in manifest.artifacts
+            if record.role == "bowtie_index"
+        }
+        if not expected.issubset(declared):
+            missing = sorted(expected - set(declared))
+            raise ManifestValidationError(
+                f"guide design requires declared Bowtie artifacts; missing={missing}"
+            )
+        prefix = root / manifest.preparation.bowtie_index_prefix
+        artifacts = tuple(
+            VerifiedGuideArtifact(root / path, declared[path].bytes, declared[path].sha256)
+            for path in sorted(expected)
+        )
+        return VerifiedGuideGenome(
+            manifest.genome_id,
+            prefix.parent,
+            prefix.name,
+            sha256_file(root / "manifest.json"),
+            artifacts,
+        )
 
     def cleanup_staging(self) -> dict[str, tuple[str, ...]]:
         return {

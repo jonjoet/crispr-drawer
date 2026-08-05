@@ -1,0 +1,182 @@
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+from crispr_drawer.errors import InputValidationError, ToolExecutionError
+from crispr_drawer.files import sha256_file
+from crispr_drawer.genomes import VerifiedGuideArtifact, VerifiedGuideGenome
+from crispr_drawer.guides import (
+    CAS9_PROFILE,
+    CPF1_PROFILE,
+    CommandExecution,
+    GuideDesigner,
+    GuideLimits,
+    GuideParameters,
+    pam_is_iupac_subset,
+    read_target_fasta,
+)
+
+
+@dataclass
+class FakeRunner:
+    calls: list[tuple[tuple[str, ...], Mapping[str, str]]] = field(default_factory=list)
+
+    def run(
+        self,
+        argv: Sequence[str],
+        *,
+        cwd: Path,
+        environment: Mapping[str, str],
+        stdout_path: Path,
+        stderr_path: Path,
+        timeout_seconds: int,
+    ) -> CommandExecution:
+        assert cwd.name == "chopchop"
+        assert timeout_seconds == 30
+        self.calls.append((tuple(argv), dict(environment)))
+        stdout_path.write_text(
+            "noise before table\n"
+            "Rank\tTarget sequence\tGenomic location\tStrand\tGC content (%)\t"
+            "Self-complementarity\tEfficiency\tMM0\tMM1\tMM2\tMM3\n"
+            "1\tTTTACCCCCCCCCCCCCCCCCCCCC\ttarget-one:5\t+\t47\t0\t12.50\t0\t1\t2\t3\n",
+            encoding="utf-8",
+        )
+        stderr_path.write_text("candidate warning\n", encoding="utf-8")
+        return CommandExecution(0, 0.25, 0.1, 0.02, 1234)
+
+
+def _designer(tmp_path: Path, runner: FakeRunner) -> GuideDesigner:
+    home = tmp_path / "chopchop"
+    (home / "bowtie").mkdir(parents=True)
+    (home / "chopchop.runtime.py").write_text("runtime\n")
+    (home / "bowtie" / "bowtie").write_text("binary\n")
+    python = tmp_path / "python2.7"
+    python.write_text("binary\n")
+    return GuideDesigner(
+        tmp_path / "scratch",
+        home,
+        python,
+        GuideLimits(10, 1_000, 10_000, 500),
+        runner,
+        30,
+    )
+
+
+def _genome(tmp_path: Path) -> VerifiedGuideGenome:
+    index_directory = tmp_path / "genomes" / "test" / "indexes" / "bowtie"
+    index_directory.mkdir(parents=True)
+    artifacts = []
+    for suffix in (".1.ebwt", ".2.ebwt", ".3.ebwt", ".4.ebwt", ".rev.1.ebwt", ".rev.2.ebwt"):
+        path = index_directory / ("test" + suffix)
+        path.write_text(suffix, encoding="utf-8")
+        artifacts.append(VerifiedGuideArtifact(path, path.stat().st_size, sha256_file(path)))
+    return VerifiedGuideGenome(
+        "test", index_directory, "test", "a" * 64, tuple(artifacts)
+    )
+
+
+def test_profiles_freeze_defaults_and_reject_incompatible_combinations() -> None:
+    assert GuideParameters.defaults("cpf1") == GuideParameters(
+        CPF1_PROFILE, "TTTM", 21, 3, "KIM_2018"
+    )
+    assert GuideParameters.defaults("cas9") == GuideParameters(
+        CAS9_PROFILE, "NGG", 20, 3, "DOENCH_2016"
+    )
+    assert pam_is_iupac_subset("TTTM", "TTTN")
+    assert not pam_is_iupac_subset("TTTNN", "TTTN")
+
+    with pytest.raises(InputValidationError, match="same-length PAM subset of TTTN"):
+        GuideParameters(CPF1_PROFILE, "NTTN", 21, 3, "KIM_2018").validate()
+    with pytest.raises(InputValidationError, match="same-length PAM subset of NGG"):
+        GuideParameters(CAS9_PROFILE, "NGGN", 20, 3, "DOENCH_2016").validate()
+    with pytest.raises(InputValidationError, match="only the DOENCH_2016"):
+        GuideParameters(CAS9_PROFILE, "NGG", 20, 3, "KIM_2018").validate()
+
+
+def test_target_parser_enforces_unique_ids_and_configured_limits(tmp_path: Path) -> None:
+    target = tmp_path / "targets.fa"
+    target.write_text(">one first\nACGT\n>two\nNNNN\n", encoding="utf-8")
+    assert [record.id for record in read_target_fasta(target, GuideLimits(2, 8, 100, 4))] == [
+        "one",
+        "two",
+    ]
+
+    target.write_text(">same\nACGT\n>same\nACGT\n", encoding="utf-8")
+    with pytest.raises(InputValidationError, match="duplicate target FASTA ID"):
+        read_target_fasta(target, GuideLimits())
+
+
+def test_design_uses_exact_argv_config_and_combined_schema(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    designer = _designer(tmp_path, runner)
+    target = tmp_path / "targets.fa"
+    target.write_text(">target-one\n" + "A" * 80 + "\n", encoding="utf-8")
+
+    result = designer.design(target, _genome(tmp_path), GuideParameters.defaults("cpf1"))
+
+    assert len(runner.calls) == 1
+    argv, environment = runner.calls[0]
+    assert argv[argv.index("-M") + 1] == "TTTM"
+    assert argv[argv.index("-G") + 1] == "test"
+    for flag in ("-F", "-SC", "--rm1perfOff"):
+        assert flag in argv
+    assert argv[argv.index("-t") + 1] == "WHOLE"
+    config = json.loads(Path(environment["CHOPCHOP_CONFIG"]).read_text())
+    assert config["PATH"]["BOWTIE_INDEX_DIR"].endswith("/indexes/bowtie")
+    assert result.targets[0].status == "succeeded"
+    assert result.rows[0].target_id == "target-one"
+    assert result.rows[0].score == 12.5
+    assert (result.rows[0].start, result.rows[0].end) == (4, 29)
+    table = result.combined_table.read_text()
+    assert "CHOPCHOP KIM 2018 score" in table.splitlines()[0]
+    assert "\t12.50\t" in table
+    assert "target_start_0\ttarget_end_0" in table.splitlines()[0]
+    metadata = json.loads(result.metadata.read_text())
+    assert metadata["genome_manifest_sha256"] == "a" * 64
+    assert metadata["fixed_flags"] == ["-F", "-SC", "-t", "WHOLE", "--rm1perfOff"]
+    assert metadata["parameters"]["scoring_window"] == {
+        "downstream_context_bases": 5,
+        "pam_bases": 4,
+        "protospacer_bases": 21,
+        "total_bases": 34,
+        "upstream_context_bases": 4,
+    }
+    assert metadata["targets"][0]["execution"]["children_max_rss_kib"] == 1234
+    assert (result.targets[0].raw_directory / "execution.json").is_file()
+
+
+def test_multi_target_failure_is_isolated_and_raw_evidence_retained(tmp_path: Path) -> None:
+    runner = FakeRunner()
+    designer = _designer(tmp_path, runner)
+    target = tmp_path / "targets.fa"
+    target.write_text(
+        ">target-one\n" + "A" * 80 + "\n>target-two\n" + "R" * 80 + "\n",
+        encoding="utf-8",
+    )
+
+    result = designer.design(target, _genome(tmp_path), GuideParameters.defaults("cpf1"))
+
+    assert [item.status for item in result.targets] == ["succeeded", "failed"]
+    assert len(result.rows) == 1
+    assert len(runner.calls) == 1
+    assert "accepts only A/C/G/T/N" in result.targets[1].error
+    assert (result.targets[0].raw_directory / "stdout.tsv").is_file()
+    assert (result.targets[1].raw_directory / "failure.txt").is_file()
+
+
+def test_design_rechecks_resolved_bowtie_checksums_immediately_before_use(
+    tmp_path: Path,
+) -> None:
+    runner = FakeRunner()
+    designer = _designer(tmp_path, runner)
+    genome = _genome(tmp_path)
+    genome.index_artifacts[0].path.write_bytes(b"tampered")
+    target = tmp_path / "targets.fa"
+    target.write_text(">target-one\n" + "A" * 80 + "\n", encoding="utf-8")
+
+    with pytest.raises(ToolExecutionError, match="Bowtie artifact"):
+        designer.design(target, genome, GuideParameters.defaults("cpf1"))
+    assert runner.calls == []

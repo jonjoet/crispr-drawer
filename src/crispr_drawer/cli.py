@@ -10,13 +10,13 @@ from pathlib import Path
 from crispr_drawer import __version__
 from crispr_drawer.errors import CrisprDrawerError
 from crispr_drawer.genomes import GenomeRegistry
+from crispr_drawer.guides import PROFILES, GuideDesigner, GuideParameters
 from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_bytes, stable_tsv_bytes
 
 Handler = Callable[[argparse.Namespace], int]
 
 _MILESTONE_BY_COMMAND = {
     ("genome", "fetch"): "Milestone 1 after the accession-source ruling",
-    ("guides", "design"): "Milestone 2",
     ("homarm", "check"): "Milestone 4",
 }
 
@@ -59,7 +59,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     guides = domains.add_parser("guides", help="design guides with the pinned CHOPCHOP engine")
     guides_commands = guides.add_subparsers(dest="command", metavar="COMMAND")
-    guides_commands.add_parser("design").set_defaults(handler=_pending)
+    design = guides_commands.add_parser(
+        "design", help="run pinned CHOPCHOP sequentially for target FASTA records"
+    )
+    design.add_argument("--targets", required=True, type=Path)
+    design.add_argument("--genome-id", required=True)
+    design.add_argument("--enzyme", required=True, choices=tuple(PROFILES))
+    design.add_argument("--pam")
+    design.add_argument("--guide-length", type=int)
+    design.add_argument("--max-mismatches", type=int)
+    design.add_argument("--scoring-method", choices=("KIM_2018", "DOENCH_2016"))
+    design.set_defaults(handler=_guides_design)
 
     homarm = domains.add_parser("homarm", help="check complete donor terminal placements")
     homarm_commands = homarm.add_subparsers(dest="command", metavar="COMMAND")
@@ -131,6 +141,38 @@ def _cleanup_staging(args: argparse.Namespace) -> int:
     del args
     removed = GenomeRegistry.from_environment().cleanup_staging()
     value: JsonValue = {key: list(names) for key, names in removed.items()}
+    sys.stdout.buffer.write(canonical_json_bytes(value))
+    return 0
+
+
+def _guides_design(args: argparse.Namespace) -> int:
+    defaults = GuideParameters.defaults(str(args.enzyme))
+    parameters = GuideParameters(
+        profile=defaults.profile,
+        pam=str(args.pam) if args.pam is not None else defaults.pam,
+        guide_length=(
+            int(args.guide_length) if args.guide_length is not None else defaults.guide_length
+        ),
+        max_mismatches=(
+            int(args.max_mismatches)
+            if args.max_mismatches is not None
+            else defaults.max_mismatches
+        ),
+        scoring_method=(
+            str(args.scoring_method)
+            if args.scoring_method is not None
+            else defaults.scoring_method
+        ),
+    )
+    genome = GenomeRegistry.from_environment().resolve_for_guide_design(str(args.genome_id))
+    run = GuideDesigner.from_environment().design(args.targets, genome, parameters)
+    value: JsonValue = {
+        "combined_table": str(run.combined_table),
+        "metadata": str(run.metadata),
+        "succeeded": sum(target.status == "succeeded" for target in run.targets),
+        "failed": sum(target.status == "failed" for target in run.targets),
+        "work_directory": str(run.work_directory),
+    }
     sys.stdout.buffer.write(canonical_json_bytes(value))
     return 0
 

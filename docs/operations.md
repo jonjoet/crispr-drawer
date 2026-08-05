@@ -31,3 +31,23 @@ directory administratively. Never recursively target a volume root or an unresol
 `genome fetch` is present only as a clear gated command. Do not configure or depend on it until the
 user confirms both the permitted accession provider and outbound network access from the deployment
 host. Uploaded FASTA plus optional GFF3 is the implemented onboarding path.
+
+## Guide design
+
+`guides design` accepts one multi-FASTA, a ready genome ID, and exactly one version-1 enzyme profile
+(`cpf1` or `cas9`). PAM, protospacer length, mismatch count, and the profile-compatible scorer may
+be overridden. The shared library always retains `-F -SC -t WHOLE --rm1perfOff`, passes the selected
+PAM unchanged with `-M`, and rejects incompatible enzyme/PAM/scorer combinations before execution.
+
+Target records run sequentially. A target-level engine failure is recorded under that target's raw
+directory and does not discard successful siblings. Every run retains normalized per-target FASTA,
+the exact argv, the generated CHOPCHOP configuration, stdout, stderr, engine files, execution timing
+and child-process resource metrics, combined guide TSV, and `run_metadata.json` in the reported
+scratch directory. The adapter applies a 900-second timeout independently to each target. Scratch
+is not a durable result store; copy or inspect these development outputs promptly. Milestone 3 adds
+checksum-bound atomic publication to `/results`.
+
+The adapter performs a full registry checksum validation before resolving the exact six Bowtie
+artifacts. Stored manifest capability booleans filter UI choices only; they never replace this
+point-of-use check. A design run has no registry-write capability and the real-engine acceptance
+test asserts that every declared genome checksum is identical afterward.

@@ -179,3 +179,26 @@ def test_repeat_preparation_produces_identical_published_bytes(tmp_path: Path) -
         for root in published
     ]
     assert snapshots[0] == snapshots[1]
+
+
+def test_guide_resolution_verifies_point_of_use_artifacts_not_capability_flag(
+    tmp_path: Path,
+) -> None:
+    registry = _registry(tmp_path)
+    published = registry.add_upload(
+        "guide-ready", "Guide ready", _fasta(tmp_path), created_at="2026-08-05T12:00:00Z"
+    )
+
+    resolved = registry.resolve_for_guide_design("guide-ready")
+
+    assert resolved.genome_id == "guide-ready"
+    assert resolved.index_directory == published / "indexes/bowtie"
+    assert resolved.index_name == "guide-ready"
+    assert len(resolved.index_artifacts) == 6
+    assert len(resolved.manifest_sha256) == 64
+
+    index = published / "indexes/bowtie/guide-ready.1.ebwt"
+    original = index.read_bytes()
+    index.write_bytes(b"X" * len(original))
+    with pytest.raises(ManifestValidationError, match="checksum mismatch"):
+        registry.resolve_for_guide_design("guide-ready")

@@ -9,7 +9,7 @@ import sys
 
 
 EXPECTED_BEFORE = "fd4b499c282ff7975ccf8e56122ba362741fc889c25912e0e39dc9faa0a9c671"
-EXPECTED_AFTER = "48e2f161a63220000645c5f437444cb28c4fe1f0f2b162f39007c41c01d644b9"
+EXPECTED_AFTER = "468951ab35ae5734f759d2b96cec9991a8925da1fa066dafe72a1c37ba330706"
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
 

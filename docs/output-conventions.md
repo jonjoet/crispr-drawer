@@ -35,5 +35,11 @@ represented as explicit component intervals rather than an invalid interval with
 Every TSV schema names its coordinate convention in the corresponding format documentation and
 `run_metadata.json`.
 
-Unavailable scores are represented by an empty/tabular value plus a machine-readable reason; a
-genuine numeric zero remains `0`. Ambiguous Homarm alternatives remain separate ranked rows.
+The M2 combined guide table converts CHOPCHOP's one-based printed start into explicit
+`target_start_0`/`target_end_0` zero-based half-open coordinates on the submitted target record; the
+original engine `target_location` string remains as raw provenance. Available CHOPCHOP score fields
+use two decimal places and unavailable values render as `NA`, matching the retained raw table. A
+genuine numeric zero remains `0.00`, never `NA`; the associated reason remains in captured engine
+warnings/raw evidence. Other stable TSV schemas use an empty value plus a machine-readable reason
+unless their versioned format explicitly declares another token. Ambiguous Homarm alternatives
+remain separate ranked rows.

@@ -39,9 +39,12 @@ There is no long-running publication lock. The brief's more specific rule govern
 no-overwrite check plus same-volume atomic publication is the concurrency boundary. Concurrent
 preparation of one genome ID is outside expected use; exactly one publication can win.
 
-Only genome-preparation APIs receive a registry publication capability. Guide design and Homarm
-receive validated read-only paths and must leave every manifest-declared checksum unchanged. No
-online genome removal exists; administrators stop the application before destructive removal.
+Only genome-preparation APIs receive a registry publication capability. Guide design receives an
+immutable `VerifiedGuideGenome` containing only the exact point-of-use-verified Bowtie prefix; it
+does not receive registry mutation methods or trust a stored capability flag. Homarm will receive
+the corresponding validated read-only view. Both workflows must leave every manifest-declared
+checksum unchanged. No online genome removal exists; administrators stop the application before
+destructive removal.
 
 ## Pinned-engine genome artifacts
 
@@ -59,6 +62,10 @@ Inspection applies to CHOPCHOP commit `a5638846852368ceb524241261fcfcf774942edf`
   and those coordinate/primer paths are not exposed in version 1.
 - Isoform indexes, `.mt` files, SQL data, and transcriptome modes are not version-1 capabilities.
 
-Milestone 2 closes this static inspection with a real Python-2 engine run against a genome published
-from the strict manifest. Any newly discovered required artifact demands an explicit schema change,
-not an undeclared file copied into the registry.
+The Milestone 2 real-engine closure test now runs both Cpf1 and Cas9 against a genome published from
+the strict manifest. It succeeds using the six declared Bowtie files and leaves every declared
+checksum unchanged, so the M0 static enumeration is closed without a manifest schema change. The
+Python 3 adapter invokes an argv sequence, writes a per-run CHOPCHOP config containing the verified
+index directory, captures stdout/stderr, enforces a per-target timeout, and never imports Python-2
+modules. Any future newly required artifact demands an explicit schema change, not an undeclared
+file copied into the registry.

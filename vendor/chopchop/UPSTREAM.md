@@ -48,7 +48,7 @@ to close this static enumeration.
 `LOCAL_PATCHES/0001-scoring.patch` applies only to the generated runtime copy. Its exact upstream
 input SHA-256 is `fd4b499c282ff7975ccf8e56122ba362741fc889c25912e0e39dc9faa0a9c671`; its
 patched output SHA-256 is
-`48e2f161a63220000645c5f437444cb28c4fe1f0f2b162f39007c41c01d644b9`. The checksummed
+`468951ab35ae5734f759d2b96cec9991a8925da1fa066dafe72a1c37ba330706`. The checksummed
 Python-2-compatible applier refuses any other input or output.
 
 The patch:
@@ -58,10 +58,15 @@ The patch:
    an ambiguous IUPAC base unavailable per candidate instead of padding/shifting a model window or
    abandoning the batch;
 3. keeps genuine zero distinct from `NA`, renders available efficiency values with two decimals,
-   and makes selected-scorer import/model/load/inference failures fatal with the scorer name; and
+   emits each unavailable candidate's scorer and reason on stderr, and makes selected-scorer
+   import/model/load/inference failures fatal with the scorer name;
 4. applies the same boundary/fatal split to the pinned Doench 2016 model, rejects an explicitly
    selected Doench scorer with a non-three-base PAM, and retains upstream's rule that Doench alters
-   the composite score only when it is the selected scorer rather than under `ALL`.
+   the composite score only when it is the selected scorer rather than under `ALL`; and
+5. permits the Python 3 adapter to select a per-run JSON configuration through the explicit
+   `CHOPCHOP_CONFIG` environment variable, while retaining upstream's local/default fallback when
+   that variable is absent. This supplies the point-of-use-verified Bowtie index directory without
+   modifying the immutable vendor tree or broadening any engine algorithm.
 
 The two-decimal efficiency rendering intentionally differs from upstream Cpf1's integer (`%.0f`)
 column so small nonzero values remain distinguishable from genuine zero. Guide-table schemas must
@@ -71,8 +76,9 @@ value; in the latter case acceptance compares the documented upstream rounding, 
 tolerance.
 
 `tests/legacy/chopchop_scoring_checks.py` runs under the frozen Python 2.7 image. It covers IUPAC
-containment, mixed eligible/boundary/ambiguous candidates, zero versus unavailable, missing assets,
-selected-only Doench composite adjustment, incompatible PAM rejection, the KIM authors' 23-base
-example (`55.699310302734`), an explicitly local—not deployed—21-base baseline
+containment, mixed eligible/boundary/ambiguous candidates, unavailable-reason warnings, zero versus
+unavailable, missing assets, selected-only Doench composite adjustment, incompatible PAM rejection,
+the KIM authors' 23-base example (`55.699310302734`), an explicitly local—not deployed—21-base
+baseline
 (`53.469837188721`), and a fixed Doench window (`51.809852718626`). The deployed 21-base expected
 value remains user-gated and is not inferred from the local baseline.

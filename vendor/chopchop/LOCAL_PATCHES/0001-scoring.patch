@@ -1,6 +1,17 @@
 --- a/chopchop.py
 +++ b/chopchop.py
-@@ -201,6 +201,11 @@
+@@ -42,7 +42,9 @@
+ 
+ # CONFIG
+ f_p = sys.path[0]
+-config_path = f_p + "/config_local.json" if os.path.isfile(f_p + "/config_local.json") else f_p + "/config.json"
++config_path = os.environ.get("CHOPCHOP_CONFIG")
++if config_path is None:
++    config_path = f_p + "/config_local.json" if os.path.isfile(f_p + "/config_local.json") else f_p + "/config.json"
+ with open(config_path) as f:
+     CONFIG = json.load(f)
+ 
+@@ -201,6 +203,11 @@
          "ISOFORM_ERROR" : 8}
  
  
@@ -12,7 +23,7 @@
  # PRIMER3 OPTIONS
  PRIMER3_CONFIG = {"PRIMER_OPT_SIZE" : "22",
                    "PRIMER_MIN_SIZE" : "18",
-@@ -530,6 +535,7 @@
+@@ -530,6 +537,7 @@
                                    "G_20": 0,
                                    "ALKAN_2018": 0,
                                    "ZHANG_2019": 0}
@@ -20,7 +31,7 @@
          self.repProfile = None # Shen et al 2018 prediction of repair profile
          self.repStats = None
  
-@@ -573,7 +579,7 @@
+@@ -573,7 +581,7 @@
                  self.CoefficientsScore["ALKAN_2018"],
                  self.CoefficientsScore["ZHANG_2019"])
          else:
@@ -29,7 +40,7 @@
                                                                            self.chrom,
                                                                            self.start,
                                                                            self.strand,
-@@ -583,7 +589,7 @@
+@@ -583,7 +591,7 @@
                                                                            self.offTargetsMM[1],
                                                                            self.offTargetsMM[2],
                                                                            ">=" + str(self.offTargetsMM[3]) if self.isKmaxed else self.offTargetsMM[3],
@@ -38,7 +49,7 @@
  
      def calcSelfComplementarity(self, scoreSelfComp, backbone_regions, PAM, replace5prime = None):
          if replace5prime:
-@@ -622,13 +628,14 @@
+@@ -622,13 +630,14 @@
  class Cpf1(Guide):
      def __init__(self, *args, **kwargs):
          super(Cpf1, self).__init__(*args, **kwargs)
@@ -56,7 +67,7 @@
                                                                    self.offTargetsMM[0], self.offTargetsMM[1],
                                                                    self.offTargetsMM[2],
                                                                    ">=" + str(self.offTargetsMM[3]) if self.isKmaxed else
-@@ -1778,6 +1785,145 @@
+@@ -1778,6 +1787,156 @@
      return new_comb
  
  
@@ -195,6 +206,17 @@
 +    return None
 +
 +
++def report_scoring_unavailable(results, method):
++    for guide in results:
++        reason = guide.scoringUnavailableReason
++        if isinstance(reason, dict):
++            reason = reason.get(method)
++        if reason:
++            sys.stderr.write(
++                "%s unavailable for %s: %s\n" % (method, guide.name, reason)
++            )
++
++
 +def fail_selected_scorer(method, error):
 +    sys.stderr.write("%s scoring failed: %s\n" % (method, error))
 +    sys.exit(EXIT['PYTHON_ERROR'])
@@ -203,7 +225,7 @@
  #####################
  ##
  ## CPF1 SPECIFIC FUNCTIONS
-@@ -3046,126 +3192,33 @@
+@@ -3046,126 +3205,35 @@
              pass
  
  
@@ -220,6 +242,7 @@
              with warnings.catch_warnings(record=True):
                  warnings.simplefilter("ignore")
 +                score_kim_2018(results)
++                report_scoring_unavailable(results, "KIM_2018")
 +        except Exception as error:
 +            fail_selected_scorer("KIM_2018", error)
  
@@ -343,12 +366,13 @@
 -        except:
 -            pass
 +                score_doench_2016(results, adjust_composite=doench_requested)
++                report_scoring_unavailable(results, "DOENCH_2016")
 +        except Exception as error:
 +            fail_selected_scorer("DOENCH_2016", error)
  
  
      if args.repairPredictions is not None and not ISOFORMS and args.MODE == CRISPR:
-@@ -3392,5 +3445,3 @@
+@@ -3392,5 +3460,3 @@
  
  if __name__ == '__main__':
      main()

@@ -8,8 +8,10 @@ CHOPCHOP engine.
 The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
 scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines acceptance gates.
 Milestone 1 implements uploaded-genome validation, real Bowtie index preparation, immutable atomic
-publication, ready-only registry reads, and staging cleanup. Accession fetch remains deliberately
-gated on the deployment provider/egress ruling; guide design and Homarm remain later milestones.
+publication, ready-only registry reads, and staging cleanup. Milestone 2 now includes the approved
+legacy scoring runtime plus the guide-design adapter and real-engine registry closure test.
+Accession fetch remains gated on the deployment provider/egress ruling, the deployed 21-base KIM
+value still gates Milestone 2 completion, and Homarm remains a later milestone.
 
 ## Safety and scope
 
@@ -73,6 +75,10 @@ network; version 1 provides no authentication.
 | `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum uploaded FASTA records |
 | `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total uploaded genome bases |
 | `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded FASTA/GFF3 file |
+| `CRISPR_DRAWER_MAX_TARGET_RECORDS` | `100` | Maximum target FASTA records per guide run |
+| `CRISPR_DRAWER_MAX_TARGET_BASES` | `400000` | Maximum total target bases per guide run |
+| `CRISPR_DRAWER_MAX_TARGET_INPUT_BYTES` | `2000000` | Maximum target FASTA file bytes |
+| `CRISPR_DRAWER_MAX_TARGET_RECORD_BASES` | `40000` | Maximum bases in one target record |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used by Compose port publishing |
 | `CRISPR_DRAWER_PORT` | `8501` | Published host port |
 
@@ -83,11 +89,16 @@ crispr-drawer genome add --genome-id example --display-name "Example" --fasta /s
 crispr-drawer genome list
 crispr-drawer genome inspect example
 crispr-drawer genome cleanup-staging
+crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1
 ```
 
 `genome fetch` exits with an explicit gated diagnostic until the accession ruling is made. There is
 no online removal command. `genome list` prints a warning to stderr for every non-hidden registry
-entry it cannot validate. See [`docs/genome-registry.md`](docs/genome-registry.md),
+entry it cannot validate. Guide design validates the selected genome and its declared artifacts at
+point of use, submits each unique target record sequentially with the exact user-selected PAM, and
+retains raw stdout/stderr, argv, generated engine files, a combined table, and metadata in a unique
+scratch run directory. Durable atomic guide-result publication belongs to Milestone 3. See
+[`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
 [`docs/output-conventions.md`](docs/output-conventions.md).
 

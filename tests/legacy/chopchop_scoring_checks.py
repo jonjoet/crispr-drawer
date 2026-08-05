@@ -7,6 +7,7 @@ import imp
 import os
 import sys
 import unittest
+from StringIO import StringIO
 
 
 CHOPCHOP_HOME = os.environ.get("CHOPCHOP_HOME", "/opt/chopchop")
@@ -20,6 +21,7 @@ engine = imp.load_source(
 class Candidate(object):
     def __init__(self, window, guide_length, scorer):
         downstream_length = 34 - 4 - (4 + guide_length)
+        self.name = "candidate"
         self.downstream5prim = window[:4]
         self.strandedGuideSeq = window[4:4 + 4 + guide_length]
         self.downstream3prim = window[-downstream_length:] if downstream_length else ""
@@ -67,6 +69,15 @@ class ScoringChecks(unittest.TestCase):
         self.assertIsNone(ambiguous.CoefficientsScore)
         self.assertIn("non-concrete base 'N'", ambiguous.scoringUnavailableReason)
         self.assertAlmostEqual(clean.CoefficientsScore, 53.469837188721, places=8)
+        captured = StringIO()
+        original_stderr = sys.stderr
+        try:
+            sys.stderr = captured
+            engine.report_scoring_unavailable([ambiguous, clean], "KIM_2018")
+        finally:
+            sys.stderr = original_stderr
+        self.assertIn("KIM_2018 unavailable", captured.getvalue())
+        self.assertIn("non-concrete base 'N'", captured.getvalue())
 
     def test_doench_composite_adjustment_is_selected_scorer_only(self):
         window = "ACCTATCGATGCTGATGCTAGATAAGGTTG"
