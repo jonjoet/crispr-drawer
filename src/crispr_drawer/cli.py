@@ -16,7 +16,6 @@ from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_byt
 Handler = Callable[[argparse.Namespace], int]
 
 _MILESTONE_BY_COMMAND = {
-    ("genome", "fetch"): "Milestone 1 after the accession-source ruling",
     ("homarm", "check"): "Milestone 4",
 }
 
@@ -40,9 +39,13 @@ def build_parser() -> argparse.ArgumentParser:
     add.add_argument("--gff3", type=Path)
     add.set_defaults(handler=_genome_add)
 
-    fetch = genome_commands.add_parser("fetch", help="fetch by accession after deployment ruling")
+    fetch = genome_commands.add_parser(
+        "fetch", help="fetch, prepare, and publish one versioned NCBI assembly accession"
+    )
     fetch.add_argument("accession")
-    fetch.set_defaults(handler=_pending)
+    fetch.add_argument("--genome-id")
+    fetch.add_argument("--display-name")
+    fetch.set_defaults(handler=_genome_fetch)
 
     list_command = genome_commands.add_parser("list", help="list structurally valid ready genomes")
     list_command.add_argument("--json", action="store_true", dest="as_json")
@@ -91,6 +94,18 @@ def _genome_add(args: argparse.Namespace) -> int:
         display_name=str(args.display_name),
         fasta_path=args.fasta,
         gff3_path=args.gff3,
+    )
+    manifest = registry.inspect(published.name)
+    sys.stdout.buffer.write(canonical_json_bytes(manifest.to_json()))
+    return 0
+
+
+def _genome_fetch(args: argparse.Namespace) -> int:
+    registry = GenomeRegistry.from_environment()
+    published = registry.add_accession(
+        accession=str(args.accession),
+        genome_id=str(args.genome_id) if args.genome_id is not None else None,
+        display_name=str(args.display_name) if args.display_name is not None else None,
     )
     manifest = registry.inspect(published.name)
     sys.stdout.buffer.write(canonical_json_bytes(manifest.to_json()))

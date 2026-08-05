@@ -117,6 +117,16 @@ valid stable ID, the manifest validates as `ready`, and every declared artifact 
   residue invisibility, normal cleanup, and startup/CLI orphan cleanup.
 - No failure exposes a selectable partial genome.
 
+The accession gate was resolved on 2026-08-05 with NCBI Datasets `18.34.0`. The Linux AMD64 release
+package is pinned by immutable release URL and SHA-256
+`80201706460d0b97e32e33b0daa62fa6cb5093d69745170efb0531b5dec40751`. The adapter accepts one exact
+versioned `GCF_`/`GCA_` assembly accession, invokes the CLI with argv and a bounded timeout, validates
+every ZIP member path before selectively extracting one genomic FASTA and optional GFF3, and retains
+the raw NCBI report/catalog/checksum inputs plus download logs and package checksum provenance. The
+explicit Docker network probe fetched `GCF_000005845.2` and proved accession/upload convergence
+through real Bowtie preparation. Unit negatives cover malformed accessions, unsafe archives,
+provider mismatches, version mismatches, and failure cleanup. This completes Milestone 1 acceptance.
+
 ## Milestone 2 — pinned CHOPCHOP and guide design
 
 ### Deliverables
@@ -301,7 +311,7 @@ silently changing thresholds.
 | Decision | Current ruling | Revisit trigger |
 |---|---|---|
 | Registry manifest | Strict `crispr-drawer/genome-manifest/v1` contract above | Only a demonstrated missing capability; use a schema version change |
-| Accession provider | NCBI Datasets; deployment-host outbound access is permitted; pin and Docker-probe the adapter | Provider/API incompatibility or deployment network-policy change |
+| Accession provider | NCBI Datasets 18.34.0, release-package SHA-256 pinned and Docker-probed; deployment-host outbound access is permitted | Provider/API incompatibility, pinned-client update, or deployment network-policy change |
 | Deployed 21-base KIM value | Resolved by operator fixture: raw `96.57281494140625`, deployed integer `97`; 82 eligible rows agree and one boundary row is intentionally corrected from `23` to `NA` | Only a different deployed image/source commit or fixture checksum |
 | Homarm policy | Provisional policy from the synthetic matrix; representative donor validation is deliberately deferred to the first-real-data VM checklist | First-VM deviations, especially circular/repetitive or arm-length cases |
 | Container mount paths | `/scratch`, `/genomes`, `/results`; host paths are Compose environment values | Company deployment constraint |

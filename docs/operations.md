@@ -29,9 +29,25 @@ directory administratively. Never recursively target a volume root or an unresol
 ## Accession fetch
 
 NCBI Datasets is the selected provider, and deployment-host outbound access is permitted. The
-`genome fetch` command remains clearly unimplemented until the exact adapter version is pinned and
-Docker-probed; do not depend on it before that slice lands. Uploaded FASTA plus optional GFF3 is
-the implemented onboarding path.
+container pins client 18.34.0 and verifies the release package SHA-256 during its build. Fetch one
+exact versioned assembly accession with an optional registry ID and display-name override:
+
+```bash
+crispr-drawer genome fetch GCF_000005845.2
+crispr-drawer genome fetch GCF_000005845.2 \
+  --genome-id ecoli-k12 --display-name "E. coli K-12 MG1655"
+```
+
+Without overrides, the registry ID is the lowercase accession and the display name comes from the
+NCBI assembly report. `GCF_` and `GCA_` assembly accessions must include a version. BioProject,
+taxon, and multi-assembly fetches are rejected. The default command timeout is 900 seconds and may
+be changed with `CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS`; it must remain positive.
+
+Successful manifests record the canonical accession, NCBI record URL, retrieval time, exact client
+version, requested accession, organism/assembly/source-database metadata, and package byte count and
+SHA-256. Raw report/catalog/checksum files, original FASTA/GFF3, and CLI logs are retained. Any
+download, archive, validation, or preparation failure returns an error without publishing a
+selectable registry entry; retry starts with a fresh scratch directory.
 
 ## Guide design
 

@@ -1,5 +1,8 @@
 import os
+import subprocess
 from pathlib import Path
+
+from crispr_drawer.ncbi import NCBI_DATASETS_VERSION
 
 
 def test_container_runs_as_non_root() -> None:
@@ -10,3 +13,13 @@ def test_container_runs_as_non_root() -> None:
 def test_runtime_storage_roots_exist() -> None:
     for root in (Path("/scratch"), Path("/genomes"), Path("/results")):
         assert root.is_dir()
+
+
+def test_pinned_ncbi_datasets_client_is_in_the_runtime() -> None:
+    result = subprocess.run(
+        [os.environ["NCBI_DATASETS"], "version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert NCBI_DATASETS_VERSION in result.stdout

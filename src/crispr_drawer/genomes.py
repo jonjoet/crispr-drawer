@@ -30,6 +30,13 @@ from crispr_drawer.models import (
     validate_genome_id,
     validate_utc_timestamp,
 )
+from crispr_drawer.ncbi import (
+    NCBI_DATASETS_PROVIDER,
+    AccessionFetcher,
+    NcbiDatasetsClient,
+    ProviderFile,
+    validate_assembly_accession,
+)
 from crispr_drawer.publication import cleanup_staging, publish_tree
 
 
@@ -63,12 +70,14 @@ class GenomeRegistry:
         storage: StorageConfig,
         limits: GenomeLimits,
         bowtie: IndexBuilder,
+        accessions: AccessionFetcher | None = None,
     ) -> None:
         storage.validate()
         limits.validate()
         self.storage = storage
         self.limits = limits
         self.bowtie = bowtie
+        self.accessions = accessions
 
     @classmethod
     def from_environment(cls) -> GenomeRegistry:
@@ -79,7 +88,14 @@ class GenomeRegistry:
             max_input_bytes=_positive_environment_int("CRISPR_DRAWER_MAX_INPUT_BYTES", 100_000_000),
         )
         chopchop_home = Path(os.environ.get("CHOPCHOP_HOME", "/opt/chopchop"))
-        return cls(storage, limits, BowtieIndexBuilder(chopchop_home))
+        datasets_path = Path(os.environ.get("NCBI_DATASETS", "/usr/local/bin/datasets"))
+        datasets_timeout = _positive_environment_int("CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS", 900)
+        return cls(
+            storage,
+            limits,
+            BowtieIndexBuilder(chopchop_home),
+            NcbiDatasetsClient(datasets_path, datasets_timeout),
+        )
 
     def add_upload(
         self,
@@ -89,16 +105,83 @@ class GenomeRegistry:
         gff3_path: Path | None = None,
         created_at: str | None = None,
     ) -> Path:
-        validate_genome_id(genome_id)
-        if not display_name.strip() or len(display_name) > 200:
-            raise InputValidationError("display name must contain 1-200 non-whitespace characters")
+        _validate_identity(genome_id, display_name)
         timestamp = created_at or _utc_now()
         validate_utc_timestamp(timestamp)
         self.storage.scratch.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix=f"prepare-{genome_id}-", dir=self.storage.scratch))
         try:
+            original_fasta = work / "inputs" / "source.fasta"
+            original_gff3: Path | None = None
+            input_files = [ProviderFile("inputs/source.fasta", "upload_fasta")]
+            staged_inputs = [(fasta_path, original_fasta)]
+            if gff3_path is not None:
+                original_gff3 = work / "inputs" / "source.gff3"
+                input_files.append(ProviderFile("inputs/source.gff3", "upload_gff3"))
+                staged_inputs.append((gff3_path, original_gff3))
             return self._prepare_and_publish(
-                work, genome_id, display_name, fasta_path, gff3_path, timestamp
+                work=work,
+                genome_id=genome_id,
+                display_name=display_name,
+                fasta_path=fasta_path,
+                gff3_path=gff3_path,
+                created_at=timestamp,
+                source=SourceInfo.upload(fasta_path.name, gff3_path.name if gff3_path else None),
+                input_files=tuple(input_files),
+                extra_artifact_files=(),
+                extra_tools={},
+                staged_inputs=tuple(staged_inputs),
+            )
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+    def add_accession(
+        self,
+        accession: str,
+        genome_id: str | None = None,
+        display_name: str | None = None,
+        created_at: str | None = None,
+    ) -> Path:
+        requested = validate_assembly_accession(accession)
+        selected_id = genome_id or requested.lower()
+        validate_genome_id(selected_id)
+        if display_name is not None:
+            _validate_identity(selected_id, display_name)
+        timestamp = created_at or _utc_now()
+        validate_utc_timestamp(timestamp)
+        if self.accessions is None:
+            raise InputValidationError("accession retrieval is not configured")
+        self.storage.scratch.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f"fetch-{selected_id}-", dir=self.storage.scratch))
+        try:
+            fetched = self.accessions.fetch(requested, work, self.limits.max_input_bytes)
+            canonical = validate_assembly_accession(fetched.canonical_accession)
+            if canonical != requested:
+                raise InputValidationError(
+                    f"accession provider returned {canonical} for requested {requested}"
+                )
+            selected_name = display_name or fetched.default_display_name
+            _validate_identity(selected_id, selected_name)
+            source = SourceInfo(
+                kind="accession",
+                canonical_accession=canonical,
+                provider=NCBI_DATASETS_PROVIDER,
+                source_uri=fetched.source_uri,
+                retrieved_at=timestamp,
+                metadata=fetched.metadata,
+            )
+            return self._prepare_and_publish(
+                work=work,
+                genome_id=selected_id,
+                display_name=selected_name,
+                fasta_path=fetched.fasta_path,
+                gff3_path=fetched.gff3_path,
+                created_at=timestamp,
+                source=source,
+                input_files=fetched.input_files,
+                extra_artifact_files=fetched.artifact_files,
+                extra_tools={"ncbi_datasets": fetched.datasets_version},
+                staged_inputs=(),
             )
         finally:
             shutil.rmtree(work, ignore_errors=True)
@@ -172,26 +255,30 @@ class GenomeRegistry:
 
     def _prepare_and_publish(
         self,
+        *,
         work: Path,
         genome_id: str,
         display_name: str,
         fasta_path: Path,
         gff3_path: Path | None,
         created_at: str,
+        source: SourceInfo,
+        input_files: tuple[ProviderFile, ...],
+        extra_artifact_files: tuple[ProviderFile, ...],
+        extra_tools: dict[str, str],
+        staged_inputs: tuple[tuple[Path, Path], ...],
     ) -> Path:
-        original_fasta = work / "inputs" / "source.fasta"
-        original_fasta.parent.mkdir(parents=True)
         normalized_fasta = work / "reference" / "reference.fasta"
         sequences = normalize_fasta(fasta_path, normalized_fasta, self.limits)
-        shutil.copyfile(fasta_path, original_fasta)
         fai = work / "reference" / "reference.fasta.fai"
         write_fai(normalized_fasta, fai, sequences)
 
-        original_gff3: Path | None = None
         if gff3_path is not None:
             validate_gff3(gff3_path, sequences, self.limits.max_input_bytes)
-            original_gff3 = work / "inputs" / "source.gff3"
-            shutil.copyfile(gff3_path, original_gff3)
+
+        for source_path, destination_path in staged_inputs:
+            destination_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_path, destination_path)
 
         prefix_relative = f"indexes/bowtie/{genome_id}"
         prefix = work / prefix_relative
@@ -199,9 +286,9 @@ class GenomeRegistry:
         stderr_path = work / "logs" / "bowtie-build.stderr"
         self.bowtie.build(normalized_fasta, prefix, stdout_path, stderr_path)
 
-        input_records = [artifact_record(work, "inputs/source.fasta", "upload_fasta")]
-        if original_gff3 is not None:
-            input_records.append(artifact_record(work, "inputs/source.gff3", "upload_gff3"))
+        input_records = [
+            artifact_record(work, item.relative_path, item.role) for item in input_files
+        ]
         artifact_specs = [
             ("reference/reference.fasta", "normalized_fasta"),
             ("reference/reference.fasta.fai", "fasta_index"),
@@ -210,6 +297,9 @@ class GenomeRegistry:
         ]
         artifact_specs.extend(
             (prefix_relative + suffix, "bowtie_index") for suffix in BOWTIE_SMALL_INDEX_SUFFIXES
+        )
+        artifact_specs.extend(
+            (item.relative_path, item.role) for item in extra_artifact_files
         )
         artifacts = [artifact_record(work, path, role) for path, role in sorted(artifact_specs)]
 
@@ -224,17 +314,21 @@ class GenomeRegistry:
             inputs=tuple(input_records),
             artifacts=tuple(artifacts),
             preparation=preparation,
-            annotation_available=original_gff3 is not None,
+            annotation_available=gff3_path is not None,
         )
         manifest = GenomeManifest(
             genome_id=genome_id,
             display_name=display_name,
             created_at=created_at,
-            source=SourceInfo.upload(fasta_path.name, gff3_path.name if gff3_path else None),
+            source=source,
             inputs=tuple(input_records),
             sequences=sequences,
             artifacts=tuple(artifacts),
-            tools={"bowtie_build": self.bowtie.version(), "crispr_drawer": __version__},
+            tools={
+                "bowtie_build": self.bowtie.version(),
+                "crispr_drawer": __version__,
+                **extra_tools,
+            },
             preparation=preparation,
             annotation_available=capabilities["annotations"],
             guide_design_available=capabilities["guide_design"],
@@ -257,6 +351,12 @@ class GenomeRegistry:
 def _validate_published_tree(path: Path) -> None:
     manifest = read_manifest(path)
     verify_manifest_inventory(path, manifest)
+
+
+def _validate_identity(genome_id: str, display_name: str) -> None:
+    validate_genome_id(genome_id)
+    if not display_name.strip() or len(display_name) > 200:
+        raise InputValidationError("display name must contain 1-200 non-whitespace characters")
 
 
 def _positive_environment_int(name: str, default: int) -> int:

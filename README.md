@@ -7,13 +7,11 @@ CHOPCHOP engine.
 
 The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
 scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines acceptance gates.
-Milestone 1 implements uploaded-genome validation, real Bowtie index preparation, immutable atomic
-publication, ready-only registry reads, and staging cleanup. Milestone 2 now includes the approved
-legacy scoring runtime plus the guide-design adapter and real-engine registry closure test.
-NCBI Datasets and deployment-host outbound access are now the ruled accession path; the pinned
-adapter remains to be implemented and Docker-probed. The operator KIM compatibility gate is
-resolved. Independent upstream Rule Set 2/no-position acceptance still gates full Milestone 2
-completion, and Homarm remains a later milestone.
+Milestone 1 implements uploaded and NCBI-accession genome onboarding, real Bowtie index preparation,
+immutable atomic publication, ready-only registry reads, and staging cleanup. Milestone 2 implements
+the approved legacy scoring runtime, guide-design adapter, real-engine registry closure, deployed
+KIM compatibility regression, and independent Rule Set 2/no-position acceptance. Homarm remains a
+later milestone.
 
 ## Safety and scope
 
@@ -48,6 +46,8 @@ Python package used by the image. The milestone gate refuses a dirty tree and bu
 archive of `HEAD`, so a passing image is evidence about the commit rather than untracked checkout
 content. The test target alone installs a hash-pinned Azimuth 2.0 reference package for the
 independent Rule Set 2/no-position acceptance check; the production runtime does not include it.
+The production image installs NCBI Datasets 18.34.0 from its immutable release URL with Docker's
+SHA-256-verified remote `ADD`.
 
 ```bash
 docker build --target test -t crispr-drawer:test .
@@ -79,7 +79,8 @@ network; version 1 provides no authentication.
 | `CRISPR_DRAWER_RESULTS` | `/results` | Durable completed result bundles |
 | `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum uploaded FASTA records |
 | `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total uploaded genome bases |
-| `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded FASTA/GFF3 file |
+| `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded file or fetched package/selected member |
+| `CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS` | `900` | NCBI Datasets command timeout per accession fetch |
 | `CRISPR_DRAWER_MAX_TARGET_RECORDS` | `100` | Maximum target FASTA records per guide run |
 | `CRISPR_DRAWER_MAX_TARGET_BASES` | `400000` | Maximum total target bases per guide run |
 | `CRISPR_DRAWER_MAX_TARGET_INPUT_BYTES` | `2000000` | Maximum target FASTA file bytes |
@@ -91,19 +92,21 @@ The unified upload-side CLI is available inside the container:
 
 ```bash
 crispr-drawer genome add --genome-id example --display-name "Example" --fasta /scratch/example.fa
+crispr-drawer genome fetch GCF_000005845.2 --genome-id ecoli-k12
 crispr-drawer genome list
 crispr-drawer genome inspect example
 crispr-drawer genome cleanup-staging
 crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1
 ```
 
-`genome fetch` still exits with an explicit not-yet-implemented diagnostic while the ruled NCBI
-Datasets adapter is developed. There is no online removal command. `genome list` prints a warning
-to stderr for every non-hidden registry entry it cannot validate. Guide design validates the
-selected genome and its declared artifacts at point of use, submits each unique target record
-sequentially with the exact user-selected PAM, and retains raw stdout/stderr, argv, generated engine
-files, a combined table, and metadata in a unique scratch run directory. Durable atomic
-guide-result publication belongs to Milestone 3. See
+`genome fetch` accepts one exact versioned `GCF_` or `GCA_` assembly accession. It retains the NCBI
+data report, catalog, package checksums, original FASTA/GFF3, download logs, and package checksum
+provenance before using the same normalization/publication path as uploads. There is no online
+removal command. `genome list` prints a warning to stderr for every non-hidden registry entry it
+cannot validate. Guide design validates the selected genome and its declared artifacts at point of
+use, submits each unique target record sequentially with the exact user-selected PAM, and retains
+raw stdout/stderr, argv, generated engine files, a combined table, and metadata in a unique scratch
+run directory. Durable atomic guide-result publication belongs to Milestone 3. See
 [`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
 [`docs/output-conventions.md`](docs/output-conventions.md). The deployment-time biological and

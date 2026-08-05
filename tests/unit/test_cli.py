@@ -24,10 +24,51 @@ def test_guide_design_requires_explicit_inputs(capsys: object) -> None:
     assert "--enzyme" in error
 
 
-def test_accession_fetch_remains_explicitly_gated(capsys: object) -> None:
-    assert main(["genome", "fetch", "GCF_000000000.1"]) == 2
-    error = capsys.readouterr().err  # type: ignore[attr-defined]
-    assert "after the accession-source ruling" in error
+def test_accession_fetch_calls_shared_registry_surface(
+    monkeypatch: pytest.MonkeyPatch, capsys: object, tmp_path: Path
+) -> None:
+    seen: dict[str, object] = {}
+
+    class FakeManifest:
+        def to_json(self) -> dict[str, object]:
+            return {"genome_id": "custom-id", "source": {"kind": "accession"}}
+
+    class FakeRegistry:
+        def add_accession(
+            self,
+            accession: str,
+            genome_id: str | None = None,
+            display_name: str | None = None,
+        ) -> Path:
+            seen.update(
+                accession=accession, genome_id=genome_id, display_name=display_name
+            )
+            return tmp_path / "custom-id"
+
+        def inspect(self, genome_id: str) -> FakeManifest:
+            seen["inspected"] = genome_id
+            return FakeManifest()
+
+    monkeypatch.setattr(GenomeRegistry, "from_environment", lambda: FakeRegistry())
+
+    assert main(
+        [
+            "genome",
+            "fetch",
+            "GCF_000005845.2",
+            "--genome-id",
+            "custom-id",
+            "--display-name",
+            "E. coli K-12",
+        ]
+    ) == 0
+    assert seen == {
+        "accession": "GCF_000005845.2",
+        "genome_id": "custom-id",
+        "display_name": "E. coli K-12",
+        "inspected": "custom-id",
+    }
+    assert '"kind":"accession"' in capsys.readouterr().out  # type: ignore[attr-defined]
 
 
 def test_online_removal_command_does_not_exist(capsys: object) -> None:

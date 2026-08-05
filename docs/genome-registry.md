@@ -39,10 +39,25 @@ enable guide design. A normalized reference FASTA enables Homarm because minimap
 demand; a future version-bound `.mmi` is a performance artifact rather than a capability gate. A
 `ready` genome need not support every workflow.
 
-The source schema already defines accession provenance. NCBI Datasets is the selected provider and
-deployment-host outbound access is permitted, but the network adapter remains unimplemented until
-its exact client/runtime version is pinned and Docker-probed. That adapter can record additional
-tool names without changing the object shape.
+## Accession contract
+
+Accession onboarding accepts exactly one versioned NCBI assembly accession (`GCF_` or `GCA_`). The
+container carries NCBI Datasets 18.34.0 from the SHA-256-pinned Linux AMD64 release package. The
+adapter invokes `datasets download genome accession` with an argv array, `genome,gff3` includes, no
+shell, and a configurable positive timeout. BioProject, taxon, multi-assembly, and unversioned
+requests are intentionally rejected so one registry publication always has one unambiguous source.
+
+The ZIP member table is validated for canonical relative POSIX paths, duplicates, symlinks,
+encryption, and bounded selected-file sizes before any governed file is extracted. Exactly one
+assembly report, catalog, genomic FASTA, and optional genomic GFF3 are selectively copied into
+scratch. The report's canonical accession must exactly match the request. The original provider
+FASTA/GFF3, report, catalog, package checksum list when present, and CLI stdout/stderr are retained
+and checksum-bound. The transient ZIP is removed after its byte count and SHA-256 are recorded in
+source metadata, avoiding a permanent duplicate of the genome data.
+
+Fetched FASTA/GFF3 then enter the same normalization, GFF validation, Bowtie preparation, manifest,
+and atomic-publication path as uploads. Transport, client-version, provider-report, archive,
+normalization, annotation, or index failures remove scratch and publish nothing.
 
 `list` cheaply checks the directory name, canonical strict manifest, declared file set, byte counts,
 and absence of symlinks without reading every durable artifact. `inspect` and every point of use
