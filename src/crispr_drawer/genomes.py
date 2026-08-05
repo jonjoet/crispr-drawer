@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,10 +25,17 @@ from crispr_drawer.models import (
     GenomeManifest,
     PreparationInfo,
     SourceInfo,
+    derive_capability_flags,
     validate_genome_id,
     validate_utc_timestamp,
 )
 from crispr_drawer.publication import cleanup_staging, publish_tree
+
+
+@dataclass(frozen=True, slots=True)
+class RegistryIssue:
+    entry_name: str
+    message: str
 
 
 class GenomeRegistry:
@@ -77,18 +85,26 @@ class GenomeRegistry:
             shutil.rmtree(work, ignore_errors=True)
 
     def list_ready(self) -> tuple[GenomeManifest, ...]:
+        return self.scan_ready()[0]
+
+    def scan_ready(self) -> tuple[tuple[GenomeManifest, ...], tuple[RegistryIssue, ...]]:
         if not self.storage.genomes.exists():
-            return ()
+            return (), ()
         ready: list[GenomeManifest] = []
+        issues: list[RegistryIssue] = []
         for path in sorted(self.storage.genomes.iterdir(), key=lambda item: item.name):
-            if path.name.startswith(".") or path.is_symlink() or not path.is_dir():
+            if path.name.startswith("."):
+                continue
+            if path.is_symlink() or not path.is_dir():
+                issues.append(RegistryIssue(path.name, "entry is not a regular directory"))
                 continue
             try:
                 manifest = self._inspect_path(path, verify_checksums=False)
-            except (ManifestValidationError, OSError):
+            except (ManifestValidationError, OSError) as error:
+                issues.append(RegistryIssue(path.name, str(error)))
                 continue
             ready.append(manifest)
-        return tuple(ready)
+        return tuple(ready), tuple(issues)
 
     def inspect(self, genome_id: str) -> GenomeManifest:
         validate_genome_id(genome_id)
@@ -146,6 +162,19 @@ class GenomeRegistry:
         )
         artifacts = [artifact_record(work, path, role) for path, role in sorted(artifact_specs)]
 
+        preparation = PreparationInfo(
+            bowtie_index_prefix=prefix_relative,
+            fasta_line_bases=FASTA_LINE_BASES,
+            max_records=self.limits.max_records,
+            max_total_bases=self.limits.max_total_bases,
+            max_input_bytes=self.limits.max_input_bytes,
+        )
+        capabilities = derive_capability_flags(
+            inputs=tuple(input_records),
+            artifacts=tuple(artifacts),
+            preparation=preparation,
+            annotation_available=original_gff3 is not None,
+        )
         manifest = GenomeManifest(
             genome_id=genome_id,
             display_name=display_name,
@@ -155,14 +184,10 @@ class GenomeRegistry:
             sequences=sequences,
             artifacts=tuple(artifacts),
             tools={"bowtie_build": self.bowtie.version(), "crispr_drawer": __version__},
-            preparation=PreparationInfo(
-                bowtie_index_prefix=prefix_relative,
-                fasta_line_bases=FASTA_LINE_BASES,
-                max_records=self.limits.max_records,
-                max_total_bases=self.limits.max_total_bases,
-                max_input_bytes=self.limits.max_input_bytes,
-            ),
-            annotation_available=original_gff3 is not None,
+            preparation=preparation,
+            annotation_available=capabilities["annotations"],
+            guide_design_available=capabilities["guide_design"],
+            homarm_available=capabilities["homarm"],
         )
         write_manifest(work, manifest)
         verify_manifest_inventory(work, manifest)

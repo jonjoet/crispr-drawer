@@ -8,6 +8,7 @@ from crispr_drawer.bowtie import BOWTIE_SMALL_INDEX_SUFFIXES
 from crispr_drawer.config import StorageConfig
 from crispr_drawer.errors import ManifestValidationError, PublicationError
 from crispr_drawer.fasta import GenomeLimits
+from crispr_drawer.files import write_manifest
 from crispr_drawer.genomes import GenomeRegistry
 
 
@@ -64,7 +65,7 @@ def test_upload_publishes_strict_ready_manifest_and_artifacts(tmp_path: Path) ->
     assert manifest.capability_flags() == {
         "annotations": True,
         "guide_design": True,
-        "homarm": False,
+        "homarm": True,
     }
     assert registry.list_ready() == (manifest,)
     assert list(registry.storage.scratch.iterdir()) == []
@@ -96,7 +97,7 @@ def test_tampered_or_hidden_directories_are_not_selectable(tmp_path: Path) -> No
         registry.inspect("ready")
 
 
-def test_capabilities_are_derived_from_declared_artifacts(tmp_path: Path) -> None:
+def test_capabilities_are_derived_at_write_and_trusted_at_read(tmp_path: Path) -> None:
     registry = _registry(tmp_path)
     registry.add_upload(
         "capabilities", "Capabilities", _fasta(tmp_path), created_at="2026-08-05T12:00:00Z"
@@ -104,6 +105,7 @@ def test_capabilities_are_derived_from_declared_artifacts(tmp_path: Path) -> Non
     manifest = registry.inspect("capabilities")
     degraded = replace(
         manifest,
+        guide_design_available=False,
         artifacts=tuple(
             record
             for record in manifest.artifacts
@@ -115,13 +117,16 @@ def test_capabilities_are_derived_from_declared_artifacts(tmp_path: Path) -> Non
     assert encoded["capabilities"] == {
         "annotations": False,
         "guide_design": False,
-        "homarm": False,
+        "homarm": True,
     }
     assert type(manifest).from_json(encoded) == degraded
 
-    encoded["capabilities"]["guide_design"] = True  # type: ignore[index]
+    inconsistent = replace(degraded, guide_design_available=True)
+    assert type(manifest).from_json(inconsistent.to_json()) == inconsistent
+    invalid_root = tmp_path / "invalid-manifest"
+    invalid_root.mkdir()
     with pytest.raises(ManifestValidationError, match="declared artifact set"):
-        type(manifest).from_json(encoded)
+        write_manifest(invalid_root, inconsistent)
 
 
 def test_cleanup_covers_both_durable_volumes(tmp_path: Path) -> None:
@@ -141,6 +146,11 @@ def test_unknown_manifest_field_is_rejected_and_not_listed(tmp_path: Path) -> No
     value["unexpected"] = True
     manifest_path.write_text(json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n")
 
+    ready, issues = registry.scan_ready()
+    assert ready == ()
+    assert len(issues) == 1
+    assert issues[0].entry_name == "strict"
+    assert "keys mismatch" in issues[0].message
     assert registry.list_ready() == ()
     with pytest.raises(ManifestValidationError, match="keys mismatch"):
         registry.inspect("strict")

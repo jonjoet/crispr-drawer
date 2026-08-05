@@ -30,6 +30,7 @@ def artifact_record(root: Path, relative_path: str, role: str) -> ArtifactRecord
 
 
 def write_manifest(root: Path, manifest: GenomeManifest) -> None:
+    manifest.validate_capabilities_for_publication()
     path = root / "manifest.json"
     path.write_bytes(canonical_json_bytes(manifest.to_json()))
 

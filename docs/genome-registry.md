@@ -32,10 +32,12 @@ Every published directory contains canonical `manifest.json` with schema
 - exact capabilities, CRISPR Drawer/Bowtie versions, preparation limits, normalized line width, and
   Bowtie index prefix.
 
-Capability flags are derived from the declared artifact set and are checked when the manifest is
-read. The six declared Bowtie index files enable guide design. Homarm remains false until its
-version-bound minimap2 index is prepared and declared; a `ready` genome need not support every
-workflow.
+Capability flags are derived from the declared artifact set and checked when a new manifest is
+written. They are then immutable stored claims: later reads validate their boolean shape but do not
+reinterpret an existing registry under newer preparation code. The six declared Bowtie index files
+enable guide design. A normalized reference FASTA enables Homarm because minimap2 can index it on
+demand; a future version-bound `.mmi` is a performance artifact rather than a capability gate. A
+`ready` genome need not support every workflow.
 
 The source schema already defines the provenance required by a future accession source, but no
 provider or network adapter is implemented until the user confirms provider and deployment egress.
@@ -45,7 +47,9 @@ Additional tool names may then be recorded without changing the object shape.
 and absence of symlinks without reading every durable artifact. `inspect` and every point of use
 add full SHA-256 verification. A directory is selectable for a workflow only after that full check.
 Invalid and dot-prefixed directories are excluded from `list`; checksum corruption fails `inspect`
-and point-of-use selection even when an equal-size mutation remains visible in `list`.
+and point-of-use selection even when an equal-size mutation remains visible in `list`. The library
+scan and CLI list also return or print a diagnostic for every non-hidden entry they skip, so registry
+damage cannot present as a silently empty selector.
 
 ## Publication lifecycle
 

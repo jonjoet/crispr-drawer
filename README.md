@@ -85,7 +85,8 @@ crispr-drawer genome cleanup-staging
 ```
 
 `genome fetch` exits with an explicit gated diagnostic until the accession ruling is made. There is
-no online removal command. See [`docs/genome-registry.md`](docs/genome-registry.md),
+no online removal command. `genome list` prints a warning to stderr for every non-hidden registry
+entry it cannot validate. See [`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
 [`docs/output-conventions.md`](docs/output-conventions.md).
 

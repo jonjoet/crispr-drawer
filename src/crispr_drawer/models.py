@@ -271,6 +271,8 @@ class GenomeManifest:
     tools: dict[str, str]
     preparation: PreparationInfo
     annotation_available: bool
+    guide_design_available: bool
+    homarm_available: bool
     schema_version: str = GENOME_MANIFEST_SCHEMA
     state: str = "ready"
 
@@ -287,6 +289,15 @@ class GenomeManifest:
         validate_utc_timestamp(self.created_at)
         self.source.validate()
         self.preparation.validate()
+        if not all(
+            isinstance(value, bool)
+            for value in (
+                self.annotation_available,
+                self.guide_design_available,
+                self.homarm_available,
+            )
+        ):
+            raise ManifestValidationError("capabilities must be boolean")
         if not self.inputs or not self.sequences or not self.artifacts:
             raise ManifestValidationError(
                 "manifest inputs, sequences, and artifacts cannot be empty"
@@ -375,32 +386,62 @@ class GenomeManifest:
             tools=tools,
             preparation=PreparationInfo.from_json(data["preparation"]),
             annotation_available=parsed_capabilities["annotations"],
+            guide_design_available=parsed_capabilities["guide_design"],
+            homarm_available=parsed_capabilities["homarm"],
             schema_version=_string(data["schema_version"], "schema version"),
             state=_string(data["state"], "manifest state"),
         )
         result.validate()
-        if parsed_capabilities != result.capability_flags():
+        return result
+
+    def validate_capabilities_for_publication(self) -> None:
+        """Check current preparation policy only while creating a new immutable manifest."""
+
+        if self.capability_flags() != self.derived_capability_flags():
             raise ManifestValidationError(
                 "capabilities do not match the manifest's declared artifact set"
             )
-        return result
 
     def capability_flags(self) -> dict[str, bool]:
-        """Derive workflow capabilities from the immutable declared artifact set."""
+        """Return the immutable capability claims stored in this manifest."""
 
-        paths_by_role: dict[str, set[str]] = {}
-        for record in (*self.inputs, *self.artifacts):
-            paths_by_role.setdefault(record.role, set()).add(record.path)
-        required_bowtie = {
-            self.preparation.bowtie_index_prefix + suffix
-            for suffix in BOWTIE_SMALL_INDEX_SUFFIXES
-        }
-        has_reference = bool(paths_by_role.get("normalized_fasta"))
         return {
             "annotations": self.annotation_available,
-            "guide_design": required_bowtie.issubset(paths_by_role.get("bowtie_index", set())),
-            "homarm": has_reference and bool(paths_by_role.get("minimap2_index")),
+            "guide_design": self.guide_design_available,
+            "homarm": self.homarm_available,
         }
+
+    def derived_capability_flags(self) -> dict[str, bool]:
+        """Apply current preparation policy to a manifest being newly published."""
+
+        return derive_capability_flags(
+            inputs=self.inputs,
+            artifacts=self.artifacts,
+            preparation=self.preparation,
+            annotation_available=self.annotation_available,
+        )
+
+
+def derive_capability_flags(
+    *,
+    inputs: tuple[ArtifactRecord, ...],
+    artifacts: tuple[ArtifactRecord, ...],
+    preparation: PreparationInfo,
+    annotation_available: bool,
+) -> dict[str, bool]:
+    """Derive capabilities for a new manifest from its declared data artifacts."""
+
+    paths_by_role: dict[str, set[str]] = {}
+    for record in (*inputs, *artifacts):
+        paths_by_role.setdefault(record.role, set()).add(record.path)
+    required_bowtie = {
+        preparation.bowtie_index_prefix + suffix for suffix in BOWTIE_SMALL_INDEX_SUFFIXES
+    }
+    return {
+        "annotations": annotation_available,
+        "guide_design": required_bowtie.issubset(paths_by_role.get("bowtie_index", set())),
+        "homarm": bool(paths_by_role.get("normalized_fasta")),
+    }
 
 
 def _strict_object(value: object, keys: set[str], label: str) -> dict[str, object]:

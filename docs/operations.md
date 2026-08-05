@@ -5,7 +5,8 @@
 Back up the durable genome and result volumes. Scratch is intentionally disposable. Published
 genome directories are immutable. Full checksum validation at `inspect` and point of use rejects a
 modified tree. The cheap `list` path checks manifest shape, inventory, and byte counts but does not
-rehash every artifact, so an equal-size mutation can remain listed while still being unusable.
+rehash every artifact, so an equal-size mutation can remain listed while still being unusable. The
+CLI prints skipped-entry diagnostics to stderr; operators should investigate every such warning.
 
 ## Staging cleanup
 

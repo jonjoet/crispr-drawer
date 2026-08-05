@@ -44,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     fetch.add_argument("accession")
     fetch.set_defaults(handler=_pending)
 
-    list_command = genome_commands.add_parser("list", help="list checksum-valid ready genomes")
+    list_command = genome_commands.add_parser("list", help="list structurally valid ready genomes")
     list_command.add_argument("--json", action="store_true", dest="as_json")
     list_command.set_defaults(handler=_genome_list)
 
@@ -88,7 +88,7 @@ def _genome_add(args: argparse.Namespace) -> int:
 
 
 def _genome_list(args: argparse.Namespace) -> int:
-    manifests = GenomeRegistry.from_environment().list_ready()
+    manifests, issues = GenomeRegistry.from_environment().scan_ready()
     if args.as_json:
         value: JsonValue = [
             {
@@ -112,6 +112,11 @@ def _genome_list(args: argparse.Namespace) -> int:
         ]
         sys.stdout.buffer.write(
             stable_tsv_bytes(("genome_id", "display_name", "sequence_count", "total_bases"), rows)
+        )
+    for issue in issues:
+        print(
+            f"warning: skipped registry entry {issue.entry_name!r}: {issue.message}",
+            file=sys.stderr,
         )
     return 0
 
