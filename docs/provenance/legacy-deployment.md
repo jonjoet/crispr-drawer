@@ -37,6 +37,16 @@ Interpretation:
   inferred from it; and
 - the inspection establishes no hidden tracked `chopchop.py` patch.
 
-The user also reconfirmed that this deployment emits nonzero KIM scores for 21-base Cpf1 guides when
-the existing gate accepts the PAM. The exact fixed-input score needed for the compatibility
-acceptance test remains a user-owned fixture request.
+The user then supplied `fakegene.fasta` and the deployed `fakegene_guides.tsv`. Their SHA-256 values
+are `5d4e39740e73911835f81805854b48b5fa102562a8e73faca4c9365a626ef36d` and
+`fb6882b12290b7b7d9b2c27bf7c0774c72531c3f4691806daa15c65cb3c044ad`, respectively. A `TTTN`
+audit reproduced all 83 candidate sequences and locations. For the 82 candidates with complete
+context, pinned raw scores render with legacy `%.0f` exactly as the deployed integers do. The frozen
+compatible candidate is `gene:581`: model window
+`TTTTTTTAACTGGAAAAGATAAGGCAATATCTCT`, raw score `96.57281494140625`, deployed integer `97`.
+
+The sole intentional difference is boundary candidate `gene:923`. The deployment printed `23` from
+its shifted/padded window; the corrected runtime reports `NA` with `KIM_2018 requires 5 downstream
+context bases`. The compact, non-sensitive regression record is
+`tests/fixtures/kim/deployed_fakegene.json`; the operator source files are not copied into the
+repository.

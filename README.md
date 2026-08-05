@@ -10,13 +10,17 @@ scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines a
 Milestone 1 implements uploaded-genome validation, real Bowtie index preparation, immutable atomic
 publication, ready-only registry reads, and staging cleanup. Milestone 2 now includes the approved
 legacy scoring runtime plus the guide-design adapter and real-engine registry closure test.
-Accession fetch remains gated on the deployment provider/egress ruling, the deployed 21-base KIM
-value still gates Milestone 2 completion, and Homarm remains a later milestone.
+NCBI Datasets and deployment-host outbound access are now the ruled accession path; the pinned
+adapter remains to be implemented and Docker-probed. The operator KIM compatibility gate is
+resolved. Independent upstream Rule Set 2/no-position acceptance still gates full Milestone 2
+completion, and Homarm remains a later milestone.
 
 ## Safety and scope
 
 - Supported scale: bacterial and yeast genomes. Large-eukaryote indexing is out of scope.
 - Supported guide modes in version 1: Cpf1/Cas12a and Cas9.
+- Editable Cas9 PAMs must remain IUPAC subsets of `NGG`; `NGA` and `NAG` are rejected because the
+  pinned Rule Set 2 scorer is trained for the `NGG` domain.
 - Supported donor input: complete linear donor records, one design per FASTA record.
 - GenBank is intentionally unsupported. Results use stable tables, GFF3/BEDPE where applicable,
   FASTA/FAI, metadata, and relative-path JBrowse bundles.
@@ -92,15 +96,18 @@ crispr-drawer genome cleanup-staging
 crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1
 ```
 
-`genome fetch` exits with an explicit gated diagnostic until the accession ruling is made. There is
-no online removal command. `genome list` prints a warning to stderr for every non-hidden registry
-entry it cannot validate. Guide design validates the selected genome and its declared artifacts at
-point of use, submits each unique target record sequentially with the exact user-selected PAM, and
-retains raw stdout/stderr, argv, generated engine files, a combined table, and metadata in a unique
-scratch run directory. Durable atomic guide-result publication belongs to Milestone 3. See
+`genome fetch` still exits with an explicit not-yet-implemented diagnostic while the ruled NCBI
+Datasets adapter is developed. There is no online removal command. `genome list` prints a warning
+to stderr for every non-hidden registry entry it cannot validate. Guide design validates the
+selected genome and its declared artifacts at point of use, submits each unique target record
+sequentially with the exact user-selected PAM, and retains raw stdout/stderr, argv, generated engine
+files, a combined table, and metadata in a unique scratch run directory. Durable atomic
+guide-result publication belongs to Milestone 3. See
 [`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
-[`docs/output-conventions.md`](docs/output-conventions.md).
+[`docs/output-conventions.md`](docs/output-conventions.md). The deployment-time biological and
+persistence checks are recorded in
+[`docs/first-real-data-vm-acceptance.md`](docs/first-real-data-vm-acceptance.md).
 
 ## License and provenance
 

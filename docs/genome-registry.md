@@ -39,9 +39,10 @@ enable guide design. A normalized reference FASTA enables Homarm because minimap
 demand; a future version-bound `.mmi` is a performance artifact rather than a capability gate. A
 `ready` genome need not support every workflow.
 
-The source schema already defines the provenance required by a future accession source, but no
-provider or network adapter is implemented until the user confirms provider and deployment egress.
-Additional tool names may then be recorded without changing the object shape.
+The source schema already defines accession provenance. NCBI Datasets is the selected provider and
+deployment-host outbound access is permitted, but the network adapter remains unimplemented until
+its exact client/runtime version is pinned and Docker-probed. That adapter can record additional
+tool names without changing the object shape.
 
 `list` cheaply checks the directory name, canonical strict manifest, declared file set, byte counts,
 and absence of symlinks without reading every durable artifact. `inspect` and every point of use

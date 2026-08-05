@@ -10,7 +10,15 @@ from crispr_drawer.guides import GuideDesigner, GuideLimits, GuideParameters
 
 
 def test_real_engine_closes_registry_artifacts_and_isolates_targets(tmp_path: Path) -> None:
-    cpf1_target = "G" * 10 + "TTTA" + "ACGTACGTACGTACGTACGTA" + "C" * 5 + "G" * 20
+    pam_sites = {
+        "TTTA": "ACGTACGTACGTACGTACGTA",
+        "TTTC": "TGCATGCATGCATGCATGCAT",
+        "TTTG": "GATCGATCGATCGATCGATCG",
+        "TTTT": "CATGCATGCATGCATGCATGC",
+    }
+    cpf1_target = "G" * 15 + "".join(
+        pam + protospacer + "G" * 12 for pam, protospacer in pam_sites.items()
+    )
     boundary_target = "TTTA" + "TGCATGCATGCATGCATGCAT" + "C" * 10
     doench_window = "ACCTATCGATGCTGATGCTAGATAAGGTTG"
     reference = cpf1_target + "N" * 80 + boundary_target + "N" * 80 + doench_window
@@ -61,12 +69,39 @@ def test_real_engine_closes_registry_artifacts_and_isolates_targets(tmp_path: Pa
     boundary_rows = [row for row in cpf1_run.rows if row.target_id == "boundary-site"]
     assert all(0 <= row.start < row.end <= len(cpf1_target) for row in with_site_rows)
     assert any(row.score is not None for row in with_site_rows)
+    assert {row.sequence[:4] for row in with_site_rows} == {"TTTA", "TTTC"}
     assert boundary_rows and any(row.score is None for row in boundary_rows)
     boundary_stderr = cpf1_run.targets[1].raw_directory / "stderr.log"
     assert "KIM_2018 unavailable" in boundary_stderr.read_text()
     cpf1_argv = cpf1_run.targets[0].argv
     assert cpf1_argv is not None
     assert cpf1_argv[cpf1_argv.index("-M") + 1] == "TTTM"
+
+    tttn_parameters = GuideParameters(
+        GuideParameters.defaults("cpf1").profile,
+        "TTTN",
+        21,
+        3,
+        "KIM_2018",
+    )
+    tttn_input = tmp_path / "tttn-target.fa"
+    tttn_input.write_text(f">with-site\n{cpf1_target}\n", encoding="utf-8")
+    tttn_run = designer.design(tttn_input, genome, tttn_parameters)
+    assert {row.sequence[:4] for row in tttn_run.rows} == {
+        "TTTA",
+        "TTTC",
+        "TTTG",
+        "TTTT",
+    }
+    tttm_scores = {
+        (row.location, row.sequence): row.score for row in with_site_rows
+    }
+    tttn_shared_scores = {
+        (row.location, row.sequence): row.score
+        for row in tttn_run.rows
+        if row.sequence[:4] in {"TTTA", "TTTC"}
+    }
+    assert tttn_shared_scores == tttm_scores
 
     cas9_input = tmp_path / "cas9-target.fa"
     cas9_input.write_text(f">doench\n{doench_window}\n", encoding="utf-8")

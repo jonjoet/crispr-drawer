@@ -4,6 +4,7 @@
 from __future__ import print_function
 
 import imp
+import json
 import os
 import sys
 import unittest
@@ -57,6 +58,25 @@ class ScoringChecks(unittest.TestCase):
         self.assertIn("5 downstream context bases", boundary.scoringUnavailableReason)
         self.assertEqual(engine.format_efficiency(0), "0.00")
         self.assertEqual(engine.format_efficiency(None), "NA")
+
+    def test_operator_deployed_21_base_integer_fixture(self):
+        fixture_path = os.path.join(
+            os.path.dirname(__file__), "..", "fixtures", "kim", "deployed_fakegene.json"
+        )
+        with open(fixture_path) as handle:
+            fixture = json.load(handle)
+        expected = fixture["compatible_candidate"]
+        candidate = Candidate(expected["model_window"], 21, "kim")
+
+        engine.score_kim_2018([candidate], CHOPCHOP_HOME)
+
+        self.assertEqual(engine.kim_2018_window(candidate)[0], expected["model_window"])
+        self.assertAlmostEqual(
+            candidate.CoefficientsScore, expected["pinned_raw_score"], places=8
+        )
+        self.assertEqual(
+            "%.0f" % candidate.CoefficientsScore, expected["deployed_integer_score"]
+        )
 
     def test_kim_ambiguous_candidate_does_not_abandon_batch(self):
         clean_window = "GTTATTTGAGCAATGCCACTTAATAAACATGTAA"

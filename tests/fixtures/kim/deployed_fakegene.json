@@ -1,0 +1,40 @@
+{
+  "schema_version": "crispr-drawer/operator-kim-fixture/v1",
+  "supplied_at": "2026-08-05",
+  "source": {
+    "fasta_name": "fakegene.fasta",
+    "fasta_sha256": "5d4e39740e73911835f81805854b48b5fa102562a8e73faca4c9365a626ef36d",
+    "tsv_name": "fakegene_guides.tsv",
+    "tsv_sha256": "fb6882b12290b7b7d9b2c27bf7c0774c72531c3f4691806daa15c65cb3c044ad"
+  },
+  "configuration": {
+    "guide_length": 21,
+    "pam": "TTTN",
+    "scoring_method": "KIM_2018"
+  },
+  "target": {
+    "id": "gene",
+    "length": 951
+  },
+  "compatible_candidate": {
+    "deployed_integer_score": "97",
+    "location": "gene:581",
+    "model_window": "TTTTTTTAACTGGAAAAGATAAGGCAATATCTCT",
+    "pinned_raw_score": 96.57281494140625,
+    "sequence": "TTTAACTGGAAAAGATAAGGCAATA",
+    "strand": "+"
+  },
+  "corrected_boundary_candidate": {
+    "deployed_integer_score": "23",
+    "location": "gene:923",
+    "new_result": "NA",
+    "reason": "KIM_2018 requires 5 downstream context bases",
+    "sequence": "TTTGCTTTGAAAACAACTAATTCAG",
+    "strand": "+"
+  },
+  "full_fixture_audit": {
+    "candidate_rows": 83,
+    "eligible_rows_matching_deployed_integer_rounding": 82,
+    "intentional_boundary_corrections": 1
+  }
+}

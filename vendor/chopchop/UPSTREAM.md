@@ -70,15 +70,17 @@ The patch:
 
 The two-decimal efficiency rendering intentionally differs from upstream Cpf1's integer (`%.0f`)
 column so small nonzero values remain distinguishable from genuine zero. Guide-table schemas must
-preserve the numeric score and use `NA` only for unavailable candidates. The deployed compatibility
-fixture must therefore supply either a higher-precision raw score or an explicit integer-rendered
-value; in the latter case acceptance compares the documented upstream rounding, never an unstated
-tolerance.
+preserve the numeric score and use `NA` only for unavailable candidates. The operator fixture
+freezes both forms for `gene:581`: raw `96.57281494140625` and deployed integer `97`. Acceptance
+checks the raw model result and the documented legacy rounding explicitly.
 
 `tests/legacy/chopchop_scoring_checks.py` runs under the frozen Python 2.7 image. It covers IUPAC
 containment, mixed eligible/boundary/ambiguous candidates, unavailable-reason warnings, zero versus
 unavailable, missing assets, selected-only Doench composite adjustment, incompatible PAM rejection,
-the KIM authors' 23-base example (`55.699310302734`), an explicitly local—not deployed—21-base
-baseline
-(`53.469837188721`), and a fixed Doench window (`51.809852718626`). The deployed 21-base expected
-value remains user-gated and is not inferred from the local baseline.
+the KIM authors' 23-base example (`55.699310302734`), a local 21-base regression baseline
+(`53.469837188721`), the independent operator fixture's 21-base raw/deployed pair
+(`96.57281494140625` / `97`), and a fixed Doench window (`51.809852718626`). A real-engine test also
+proves `TTTM` enumerates only `TTTA`/`TTTC`, `TTTN` additionally enumerates `TTTG`/`TTTT`, and shared
+candidates receive identical KIM scores. The corrected boundary candidate and the complete 82/83
+operator audit are recorded in `tests/fixtures/kim/deployed_fakegene.json` and
+`docs/provenance/legacy-deployment.md`.

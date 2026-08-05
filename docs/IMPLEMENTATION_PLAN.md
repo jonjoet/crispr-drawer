@@ -94,10 +94,10 @@ valid stable ID, the manifest validates as `ready`, and every declared artifact 
 - One normalization pipeline shared by uploads and accession retrieval. It rejects duplicate
   sequence IDs, invalid/empty sequences, unsafe archives/paths, limit violations, and ambiguous
   annotation mappings.
-- An accession-fetch adapter only after the user confirms the permitted provider and whether the
-  deployment host has outbound access. The chosen provider is then pinned and Docker-probed;
-  downloads retain raw provenance before normalizing FASTA/GFF. Upload implementation may proceed
-  while this decision is pending, but Milestone 1 cannot complete without the ruling.
+- An accession-fetch adapter using NCBI Datasets, with the exact client/runtime version pinned and
+  Docker-probed. Deployment-host outbound access is permitted. Downloads retain raw provider
+  provenance before normalizing FASTA/GFF, and transport/provider failures never publish a partial
+  genome.
 - Preparation adapters for the exact reference/index artifacts required by the later CHOPCHOP and
   Homarm workflows, based on the pinned-engine inspection completed in Milestone 0.
 - Same-filesystem publication with late durable staging, copy verification, no-overwrite final
@@ -135,13 +135,17 @@ valid stable ID, the manifest validates as `ready`, and every declared artifact 
 - Shared immutable enzyme profiles expose exactly Cpf1/Cas12a and Cas9 defaults from the brief and
   reject incompatible enzyme/PAM/scorer combinations. Both profiles freeze `-F -SC -t WHOLE
   --rm1perfOff` in addition to their enzyme-specific type, PAM, guide length, mismatch, and scorer.
+  Editable Cas9 PAMs remain IUPAC subsets of `NGG`; `NGA` and `NAG` are rejected because the pinned
+  Rule Set 2 model is trained on the `NGG` domain.
 - A subprocess adapter with argv (never shell command strings), timeouts, resource/error capture,
   explicit genome paths, and normalized result parsing.
 - Sequential multi-FASTA processing with unique-ID, record-count, and total-base limits, per-target
   failure isolation, retained raw output/logs, combined guide rows keyed by target ID, and
   reproducibility metadata including exact scorer-window layout. KIM output is labeled exactly
   **CHOPCHOP KIM 2018 score**, never a reference-equivalent DeepCpf1 prediction or calibrated
-  editing probability.
+  editing probability. Upload normalization accepts full IUPAC DNA, while the pinned guide engine
+  accepts only `A/C/G/T/N` in a target; other valid IUPAC symbols become explicit per-target
+  failures and do not invalidate successful sibling targets.
 - `guides design` calls the same library surface intended for Streamlit.
 
 ### Acceptance
@@ -160,10 +164,13 @@ valid stable ID, the manifest validates as `ready`, and every declared artifact 
 - Image build uses only the vendored source; a network-disabled rebuild/test stage succeeds from a
   prepared build context/cache and never performs an engine clone.
 
-Owner: user. Request raised by the reviewer on 2026-08-05. The operator-supplied deployed 21-base
-expected value is required before freezing that one compatibility assertion. Until supplied, all
-other scoring behavior and an explicitly marked local baseline can be implemented, but Milestone 2
-cannot be declared complete.
+The operator-supplied 21-base KIM gate was resolved on 2026-08-05. For `gene:581`, the pinned raw
+score is `96.57281494140625` and legacy `%.0f` rendering is `97`. Across the supplied `TTTN` run, 82
+eligible candidates match the deployed integers; the sole deliberate difference is boundary
+candidate `gene:923`, which the corrected runtime marks `NA` because five downstream context bases
+are unavailable instead of reproducing the shifted deployed score `23`. Full Milestone 2 still
+requires an independently invoked upstream Rule Set 2/no-position reference acceptance before its
+local value is treated as a compatibility baseline.
 
 ## Milestone 3 — guide exports and target-local JBrowse bundles
 
@@ -216,10 +223,11 @@ cannot be declared complete.
 Use the GCEV `asm5` policy only as a probe baseline. Build purpose-made real-minimap2 fixtures for
 long/short/diverged/repetitive arms, large payloads, reverse placements, circular boundaries, and
 the required intended-positive plus inverted-duplicate locus. Isolated terminal hits must not be
-promoted to pairs. Before freezing default terminal reach, score, gap, and ranking thresholds,
-exercise representative lab donor data. Owner: user; request raised by the reviewer on 2026-08-05.
-If no such fixture is available, request it. This is a material real-data blocker to declaring
-Milestone 4 complete, not a reason to block earlier work.
+promoted to pairs. The user will not transfer representative donor data into development, so local
+tests must not claim real-data policy validation. Freeze a provisional, explicit policy from the
+synthetic matrix, then validate its biological fit with first real data on the deployment VM using
+[`first-real-data-vm-acceptance.md`](first-real-data-vm-acceptance.md); record deviations rather than
+silently changing thresholds.
 
 ### Acceptance
 
@@ -230,8 +238,9 @@ Milestone 4 complete, not a reason to block earlier work.
   explicit junction when both terminal arms support it; no whole-donor coverage fraction downgrades
   or fails that result.
 - A Homarm run leaves every declared checksum in the selected published genome unchanged.
-- Representative lab fixtures justify and freeze the default policy, with sensitive sequence data
-  excluded or minimized as directed by the user.
+- The synthetic matrix justifies a documented provisional policy; the first-real-data VM checklist
+  records Homarm biological expectations, observed deviations, and the accept/change decision
+  without transferring representative donor data into development.
 
 ## Milestone 5 — thin Streamlit application and operations
 
@@ -271,6 +280,8 @@ Milestone 4 complete, not a reason to block earlier work.
 - Capture exact image digests/tool versions and generate an SBOM/license inventory.
 - Run the complete Docker acceptance matrix from a clean committed tree and preserve every artifact
   directory with its commit-matched `RUN.txt`.
+- Provide and complete the first-real-data VM checklist for real genome/guide smoke, Homarm
+  biological expectations, checksums/provenance, restart persistence, resources, and deviations.
 - Resolve all blocking reviewer findings. Record any user-approved deferrals without silently
   weakening acceptance criteria.
 
@@ -288,9 +299,9 @@ Milestone 4 complete, not a reason to block earlier work.
 | Decision | Current ruling | Revisit trigger |
 |---|---|---|
 | Registry manifest | Strict `crispr-drawer/genome-manifest/v1` contract above | Only a demonstrated missing capability; use a schema version change |
-| Accession provider | Pending user confirmation of provider and deployment-host outbound access; raised 2026-08-05 | Before implementing `genome fetch` or completing Milestone 1 |
-| Deployed 21-base KIM value | Pending operator fixture/value and its precision; use an exact raw comparison when available, otherwise explicitly compare the legacy integer rendering; user-owned request raised 2026-08-05 | Before completing Milestone 2 |
-| Homarm policy | Probe with minimap2 `asm5`; user-owned real-data request raised 2026-08-05; freeze only after synthetic matrix plus representative donor data | Before completing Milestone 4, or on mismatch with circular/repetitive cases |
+| Accession provider | NCBI Datasets; deployment-host outbound access is permitted; pin and Docker-probe the adapter | Provider/API incompatibility or deployment network-policy change |
+| Deployed 21-base KIM value | Resolved by operator fixture: raw `96.57281494140625`, deployed integer `97`; 82 eligible rows agree and one boundary row is intentionally corrected from `23` to `NA` | Only a different deployed image/source commit or fixture checksum |
+| Homarm policy | Provisional policy from the synthetic matrix; representative donor validation is deliberately deferred to the first-real-data VM checklist | First-VM deviations, especially circular/repetitive or arm-length cases |
 | Container mount paths | `/scratch`, `/genomes`, `/results`; host paths are Compose environment values | Company deployment constraint |
 | Web binding | `127.0.0.1:8501` by default; explicit `0.0.0.0` override | Authentication/network architecture changes |
 | Persistence | Immutable filesystem registry/results, no database | Need for online deletion, durable recovery, queues, or substantial concurrency |

@@ -28,9 +28,10 @@ directory administratively. Never recursively target a volume root or an unresol
 
 ## Accession fetch
 
-`genome fetch` is present only as a clear gated command. Do not configure or depend on it until the
-user confirms both the permitted accession provider and outbound network access from the deployment
-host. Uploaded FASTA plus optional GFF3 is the implemented onboarding path.
+NCBI Datasets is the selected provider, and deployment-host outbound access is permitted. The
+`genome fetch` command remains clearly unimplemented until the exact adapter version is pinned and
+Docker-probed; do not depend on it before that slice lands. Uploaded FASTA plus optional GFF3 is
+the implemented onboarding path.
 
 ## Guide design
 
@@ -38,6 +39,12 @@ host. Uploaded FASTA plus optional GFF3 is the implemented onboarding path.
 (`cpf1` or `cas9`). PAM, protospacer length, mismatch count, and the profile-compatible scorer may
 be overridden. The shared library always retains `-F -SC -t WHOLE --rm1perfOff`, passes the selected
 PAM unchanged with `-M`, and rejects incompatible enzyme/PAM/scorer combinations before execution.
+For Cas9, editable PAMs must remain IUPAC subsets of `NGG`; `NGA` and `NAG` are rejected because the
+pinned Rule Set 2 model is not trained for those PAM domains.
+
+Upload normalization accepts full IUPAC DNA, but the pinned guide engine accepts only `A/C/G/T/N`
+within each submitted target. A record containing another valid IUPAC symbol is retained as an
+explicit target failure; successful sibling records continue.
 
 Target records run sequentially. A target-level engine failure is recorded under that target's raw
 directory and does not discard successful siblings. Every run retains normalized per-target FASTA,
@@ -51,3 +58,11 @@ The adapter performs a full registry checksum validation before resolving the ex
 artifacts. Stored manifest capability booleans filter UI choices only; they never replace this
 point-of-use check. A design run has no registry-write capability and the real-engine acceptance
 test asserts that every declared genome checksum is identical afterward.
+
+## First real data on the deployment VM
+
+Representative donor data is not transferred into development. Use
+[`first-real-data-vm-acceptance.md`](first-real-data-vm-acceptance.md) on the VM to record real
+genome/guide smoke, Homarm biological expectations, checksums and provenance, restart persistence,
+resource observations, and every deviation. Local synthetic tests do not claim that this
+deployment-specific biological policy has already been validated.
