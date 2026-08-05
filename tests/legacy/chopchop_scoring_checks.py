@@ -56,6 +56,44 @@ class ScoringChecks(unittest.TestCase):
         self.assertEqual(engine.format_efficiency(0), "0.00")
         self.assertEqual(engine.format_efficiency(None), "NA")
 
+    def test_kim_ambiguous_candidate_does_not_abandon_batch(self):
+        clean_window = "GTTATTTGAGCAATGCCACTTAATAAACATGTAA"
+        ambiguous_window = "NTTATTTGAGCAATGCCACTTAATAAACATGTAA"
+        clean = Candidate(clean_window, 21, "kim")
+        ambiguous = Candidate(ambiguous_window, 21, "kim")
+
+        engine.score_kim_2018([ambiguous, clean], CHOPCHOP_HOME)
+
+        self.assertIsNone(ambiguous.CoefficientsScore)
+        self.assertIn("non-concrete base 'N'", ambiguous.scoringUnavailableReason)
+        self.assertAlmostEqual(clean.CoefficientsScore, 53.469837188721, places=8)
+
+    def test_doench_composite_adjustment_is_selected_scorer_only(self):
+        window = "ACCTATCGATGCTGATGCTAGATAAGGTTG"
+        selected = Candidate("NNNN" + window, 20, "doench")
+        selected.downstream5prim = window[:4]
+        selected.strandedGuideSeq = window[4:-3]
+        selected.downstream3prim = window[-3:]
+        all_methods = Candidate("NNNN" + window, 20, "doench")
+        all_methods.downstream5prim = window[:4]
+        all_methods.strandedGuideSeq = window[4:-3]
+        all_methods.downstream3prim = window[-3:]
+
+        engine.score_doench_2016([selected], CHOPCHOP_HOME, adjust_composite=True)
+        engine.score_doench_2016([all_methods], CHOPCHOP_HOME, adjust_composite=False)
+
+        self.assertLess(selected.score, 100)
+        self.assertEqual(all_methods.score, 100)
+
+    def test_doench_rejects_systematically_incompatible_pam_length(self):
+        self.assertEqual(
+            engine.doench_2016_configuration_error(engine.CRISPR, "NGGN", False),
+            "requires a three-base PAM",
+        )
+        self.assertIsNone(
+            engine.doench_2016_configuration_error(engine.CRISPR, "NGG", False)
+        )
+
     def test_doench_fixed_window_and_boundary(self):
         window = "ACCTATCGATGCTGATGCTAGATAAGGTTG"
         eligible = Candidate("NNNN" + window, 20, "doench")

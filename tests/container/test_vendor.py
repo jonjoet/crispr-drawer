@@ -27,7 +27,7 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
 
     runtime = root / "chopchop.runtime.py"
     assert hashlib.sha256(runtime.read_bytes()).hexdigest() == (
-        "46c8ab28d20f0608e4171652c2e94ad834536cf63a94f4c95b3faf527dd8b4be"
+        "48e2f161a63220000645c5f437444cb28c4fe1f0f2b162f39007c41c01d644b9"
     )
 
 

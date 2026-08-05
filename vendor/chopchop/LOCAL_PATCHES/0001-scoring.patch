@@ -56,7 +56,7 @@
                                                                    self.offTargetsMM[0], self.offTargetsMM[1],
                                                                    self.offTargetsMM[2],
                                                                    ">=" + str(self.offTargetsMM[3]) if self.isKmaxed else
-@@ -1778,6 +1785,133 @@
+@@ -1778,6 +1785,145 @@
      return new_comb
  
  
@@ -119,6 +119,12 @@
 +        window, reason = kim_2018_window(guide)
 +        guide.scoringUnavailableReason = reason
 +        if window is not None:
++            ambiguous = next((base for base in window.upper() if base not in "ACGT"), None)
++            if ambiguous is not None:
++                guide.scoringUnavailableReason = (
++                    "KIM_2018 model window contains non-concrete base %r" % ambiguous
++                )
++                continue
 +            eligible.append(guide)
 +            windows.append(window)
 +    if not eligible:
@@ -128,8 +134,6 @@
 +    base_index = {'A': 0, 'C': 1, 'G': 2, 'T': 3}
 +    for row, window in enumerate(windows):
 +        for column, base in enumerate(window.upper()):
-+            if base not in base_index:
-+                raise ValueError("KIM_2018 model window contains non-concrete base %r" % base)
 +            one_hot[row, column, base_index[base]] = 1
 +    scores = model.predict([one_hot], batch_size=50, verbose=0)
 +    if len(scores) != len(eligible):
@@ -139,7 +143,7 @@
 +        guide.score -= (guide.CoefficientsScore / 100) * SCORE['COEFFICIENTS']
 +
 +
-+def score_doench_2016(results, model_root=None):
++def score_doench_2016(results, model_root=None, adjust_composite=True):
 +    """Score complete 30-base windows while preserving boundary-unavailable candidates."""
 +    if model_root is None:
 +        model_root = f_p
@@ -179,7 +183,16 @@
 +    for guide, output_score in zip(eligible, outputs):
 +        output_score = min(1, max(0, output_score))
 +        guide.CoefficientsScore["DOENCH_2016"] = float(output_score) * 100
-+        guide.score -= output_score * SCORE['COEFFICIENTS']
++        if adjust_composite:
++            guide.score -= output_score * SCORE['COEFFICIENTS']
++
++
++def doench_2016_configuration_error(mode, pam, isoforms):
++    if isoforms or mode != CRISPR:
++        return "requires Cas9 CRISPR mode"
++    if len(pam) != 3:
++        return "requires a three-base PAM"
++    return None
 +
 +
 +def fail_selected_scorer(method, error):
@@ -190,7 +203,7 @@
  #####################
  ##
  ## CPF1 SPECIFIC FUNCTIONS
-@@ -3046,126 +3180,31 @@
+@@ -3046,126 +3192,33 @@
              pass
  
  
@@ -277,9 +290,10 @@
 -    if (args.scoringMethod == "DOENCH_2016" or args.scoringMethod == "ALL") and not ISOFORMS and args.MODE == CRISPR:
 -        # noinspection PyBroadException
 +    doench_requested = args.scoringMethod == "DOENCH_2016"
-+    doench_eligible = not ISOFORMS and args.MODE == CRISPR
-+    if doench_requested and not doench_eligible:
-+        fail_selected_scorer("DOENCH_2016", "requires Cas9 CRISPR mode")
++    doench_error = doench_2016_configuration_error(args.MODE, args.PAM, ISOFORMS)
++    doench_eligible = doench_error is None
++    if doench_requested and doench_error is not None:
++        fail_selected_scorer("DOENCH_2016", doench_error)
 +    if (doench_requested or args.scoringMethod == "ALL") and doench_eligible:
          try:
              with warnings.catch_warnings(record=True):
@@ -328,13 +342,13 @@
 -                        guide.score -= (guide.CoefficientsScore["DOENCH_2016"] / 100) * SCORE['COEFFICIENTS']
 -        except:
 -            pass
-+                score_doench_2016(results)
++                score_doench_2016(results, adjust_composite=doench_requested)
 +        except Exception as error:
 +            fail_selected_scorer("DOENCH_2016", error)
  
  
      if args.repairPredictions is not None and not ISOFORMS and args.MODE == CRISPR:
-@@ -3392,5 +3431,3 @@
+@@ -3392,5 +3445,3 @@
  
  if __name__ == '__main__':
      main()

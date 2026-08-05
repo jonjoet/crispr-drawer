@@ -128,9 +128,10 @@ valid stable ID, the manifest validates as `ready`, and every declared artifact 
   required native tools.
 - Patch KIM eligibility using true IUPAC-language subset containment. `TTTM`, `TTTV`, `TTTA`, and
   `TTTN` are subsets of `TTTN`; incompatible or wrong-length PAMs fail.
-- Correct KIM 3-prime context padding and isolate boundary ineligibility per candidate. Candidate
-  context absence produces an unavailable reason; selected-scorer dependency/model/load/batch
-  failures are fatal and actionable. A real score of zero stays distinct from unavailable.
+- Correct KIM 3-prime context padding and isolate boundary or ambiguous-base ineligibility per
+  candidate. Candidate context absence or a non-concrete model-window base produces an unavailable
+  reason without abandoning the batch; selected-scorer dependency/model/load/batch failures are
+  fatal and actionable. A real score of zero stays distinct from unavailable.
 - Shared immutable enzyme profiles expose exactly Cpf1/Cas12a and Cas9 defaults from the brief and
   reject incompatible enzyme/PAM/scorer combinations. Both profiles freeze `-F -SC -t WHOLE
   --rm1perfOff` in addition to their enzyme-specific type, PAM, guide length, mismatch, and scorer.
@@ -169,7 +170,9 @@ cannot be declared complete.
 ### Deliverables
 
 - Stable combined guide TSV, target-local guide GFF3, target FASTA/FAI, raw per-target evidence,
-  warnings, and `run_metadata.json` with checksummed artifact inventory.
+  warnings, and `run_metadata.json` with checksummed artifact inventory. Guide score fields preserve
+  numeric values; rendered CHOPCHOP score columns use two decimals and reserve `NA` for unavailable
+  candidates.
 - Optional GFF3 handling exactly as governed: one-record unambiguous rename before design; for
   multi-record inputs, exact sequence-ID matching only; accepted aliases propagate everywhere.
 - Relative-path JBrowse 2 configuration with target FASTA as reference and guide/optional original
@@ -286,7 +289,7 @@ Milestone 4 complete, not a reason to block earlier work.
 |---|---|---|
 | Registry manifest | Strict `crispr-drawer/genome-manifest/v1` contract above | Only a demonstrated missing capability; use a schema version change |
 | Accession provider | Pending user confirmation of provider and deployment-host outbound access; raised 2026-08-05 | Before implementing `genome fetch` or completing Milestone 1 |
-| Deployed 21-base KIM value | Pending operator fixture/value; user-owned request raised 2026-08-05 | Before completing Milestone 2 |
+| Deployed 21-base KIM value | Pending operator fixture/value and its precision; use an exact raw comparison when available, otherwise explicitly compare the legacy integer rendering; user-owned request raised 2026-08-05 | Before completing Milestone 2 |
 | Homarm policy | Probe with minimap2 `asm5`; user-owned real-data request raised 2026-08-05; freeze only after synthetic matrix plus representative donor data | Before completing Milestone 4, or on mismatch with circular/repetitive cases |
 | Container mount paths | `/scratch`, `/genomes`, `/results`; host paths are Compose environment values | Company deployment constraint |
 | Web binding | `127.0.0.1:8501` by default; explicit `0.0.0.0` override | Authentication/network architecture changes |
