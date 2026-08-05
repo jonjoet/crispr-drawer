@@ -1,2 +1,6 @@
 # Unified diffs require a one-character context marker on otherwise blank lines.
 vendor/chopchop/LOCAL_PATCHES/*.patch -whitespace
+
+# Preserve the authorized deployed-source fixtures byte-for-byte.
+tests/fixtures/kim/deployed_fakegene_source.fasta -text whitespace=cr-at-eol
+tests/fixtures/kim/deployed_fakegene_source_guides.tsv -text

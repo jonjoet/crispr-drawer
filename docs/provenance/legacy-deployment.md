@@ -37,16 +37,21 @@ Interpretation:
   inferred from it; and
 - the inspection establishes no hidden tracked `chopchop.py` patch.
 
-The user then supplied `fakegene.fasta` and the deployed `fakegene_guides.tsv`. Their SHA-256 values
-are `5d4e39740e73911835f81805854b48b5fa102562a8e73faca4c9365a626ef36d` and
-`fb6882b12290b7b7d9b2c27bf7c0774c72531c3f4691806daa15c65cb3c044ad`, respectively. A `TTTN`
-audit reproduced all 83 candidate sequences and locations. For the 82 candidates with complete
-context, pinned raw scores render with legacy `%.0f` exactly as the deployed integers do. The frozen
-compatible candidate is `gene:581`: model window
+The user then supplied `fakegene.fasta` and the deployed `fakegene_guides.tsv`, identified the
+sequence as a plasmid origin, and explicitly authorized committing both files as non-sensitive
+regression fixtures. Exact byte-for-byte copies are preserved as
+`tests/fixtures/kim/deployed_fakegene_source.fasta` and
+`tests/fixtures/kim/deployed_fakegene_source_guides.tsv`. Their SHA-256 values are
+`5d4e39740e73911835f81805854b48b5fa102562a8e73faca4c9365a626ef36d` and
+`fb6882b12290b7b7d9b2c27bf7c0774c72531c3f4691806daa15c65cb3c044ad`, respectively.
+
+A permanent real-engine `TTTN` regression registers that FASTA through the genome registry and
+reproduces all 83 deployed candidate sequences and locations. For the 82 candidates with complete
+context, pinned table scores render with legacy `%.0f` exactly as the deployed integers do, with
+zero eligible mismatches. The frozen compatible candidate is `gene:581`: model window
 `TTTTTTTAACTGGAAAAGATAAGGCAATATCTCT`, raw score `96.57281494140625`, deployed integer `97`.
 
 The sole intentional difference is boundary candidate `gene:923`. The deployment printed `23` from
 its shifted/padded window; the corrected runtime reports `NA` with `KIM_2018 requires 5 downstream
-context bases`. The compact, non-sensitive regression record is
-`tests/fixtures/kim/deployed_fakegene.json`; the operator source files are not copied into the
-repository.
+context bases`. This is the one expected correction, not a compatibility failure. The compact
+expectation record is `tests/fixtures/kim/deployed_fakegene.json`.
