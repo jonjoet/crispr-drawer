@@ -5,17 +5,17 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from crispr_drawer import __version__
+from crispr_drawer.errors import CrisprDrawerError
+from crispr_drawer.genomes import GenomeRegistry
+from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_bytes, stable_tsv_bytes
 
 Handler = Callable[[argparse.Namespace], int]
 
 _MILESTONE_BY_COMMAND = {
-    ("genome", "add"): "Milestone 1",
     ("genome", "fetch"): "Milestone 1 after the accession-source ruling",
-    ("genome", "list"): "Milestone 1",
-    ("genome", "inspect"): "Milestone 1",
-    ("genome", "cleanup-staging"): "Milestone 1",
     ("guides", "design"): "Milestone 2",
     ("homarm", "check"): "Milestone 4",
 }
@@ -31,9 +31,31 @@ def build_parser() -> argparse.ArgumentParser:
 
     genome = domains.add_parser("genome", help="manage the immutable genome registry")
     genome_commands = genome.add_subparsers(dest="command", metavar="COMMAND")
-    for command in ("add", "fetch", "list", "inspect", "cleanup-staging"):
-        child = genome_commands.add_parser(command)
-        child.set_defaults(handler=_pending)
+    add = genome_commands.add_parser(
+        "add", help="validate, prepare, and publish an uploaded genome"
+    )
+    add.add_argument("--genome-id", required=True)
+    add.add_argument("--display-name", required=True)
+    add.add_argument("--fasta", required=True, type=Path)
+    add.add_argument("--gff3", type=Path)
+    add.set_defaults(handler=_genome_add)
+
+    fetch = genome_commands.add_parser("fetch", help="fetch by accession after deployment ruling")
+    fetch.add_argument("accession")
+    fetch.set_defaults(handler=_pending)
+
+    list_command = genome_commands.add_parser("list", help="list checksum-valid ready genomes")
+    list_command.add_argument("--json", action="store_true", dest="as_json")
+    list_command.set_defaults(handler=_genome_list)
+
+    inspect = genome_commands.add_parser("inspect", help="validate and print one ready manifest")
+    inspect.add_argument("genome_id")
+    inspect.set_defaults(handler=_genome_inspect)
+
+    cleanup = genome_commands.add_parser(
+        "cleanup-staging", help="remove orphan staging from genome and result volumes"
+    )
+    cleanup.set_defaults(handler=_cleanup_staging)
 
     guides = domains.add_parser("guides", help="design guides with the pinned CHOPCHOP engine")
     guides_commands = guides.add_subparsers(dest="command", metavar="COMMAND")
@@ -52,6 +74,62 @@ def _pending(args: argparse.Namespace) -> int:
     return 2
 
 
+def _genome_add(args: argparse.Namespace) -> int:
+    registry = GenomeRegistry.from_environment()
+    published = registry.add_upload(
+        genome_id=str(args.genome_id),
+        display_name=str(args.display_name),
+        fasta_path=args.fasta,
+        gff3_path=args.gff3,
+    )
+    manifest = registry.inspect(published.name)
+    sys.stdout.buffer.write(canonical_json_bytes(manifest.to_json()))
+    return 0
+
+
+def _genome_list(args: argparse.Namespace) -> int:
+    manifests = GenomeRegistry.from_environment().list_ready()
+    if args.as_json:
+        value: JsonValue = [
+            {
+                "display_name": manifest.display_name,
+                "genome_id": manifest.genome_id,
+                "sequence_count": len(manifest.sequences),
+                "total_bases": sum(sequence.length for sequence in manifest.sequences),
+            }
+            for manifest in manifests
+        ]
+        sys.stdout.buffer.write(canonical_json_bytes(value))
+    else:
+        rows: list[dict[str, TsvScalar]] = [
+            {
+                "genome_id": manifest.genome_id,
+                "display_name": manifest.display_name,
+                "sequence_count": len(manifest.sequences),
+                "total_bases": sum(sequence.length for sequence in manifest.sequences),
+            }
+            for manifest in manifests
+        ]
+        sys.stdout.buffer.write(
+            stable_tsv_bytes(("genome_id", "display_name", "sequence_count", "total_bases"), rows)
+        )
+    return 0
+
+
+def _genome_inspect(args: argparse.Namespace) -> int:
+    manifest = GenomeRegistry.from_environment().inspect(str(args.genome_id))
+    sys.stdout.buffer.write(canonical_json_bytes(manifest.to_json()))
+    return 0
+
+
+def _cleanup_staging(args: argparse.Namespace) -> int:
+    del args
+    removed = GenomeRegistry.from_environment().cleanup_staging()
+    value: JsonValue = {key: list(names) for key, names in removed.items()}
+    sys.stdout.buffer.write(canonical_json_bytes(value))
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -59,7 +137,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if handler is None:
         parser.print_help()
         return 0
-    return handler(args)
+    try:
+        return handler(args)
+    except CrisprDrawerError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

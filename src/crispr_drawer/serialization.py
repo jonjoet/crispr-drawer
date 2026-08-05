@@ -25,9 +25,7 @@ def canonical_json_bytes(value: JsonValue) -> bytes:
     return (rendered + "\n").encode()
 
 
-def stable_tsv_bytes(
-    fieldnames: Sequence[str], rows: Iterable[Mapping[str, TsvScalar]]
-) -> bytes:
+def stable_tsv_bytes(fieldnames: Sequence[str], rows: Iterable[Mapping[str, TsvScalar]]) -> bytes:
     """Serialize exact-schema rows as deterministic UTF-8 TSV."""
 
     if not fieldnames or len(set(fieldnames)) != len(fieldnames):

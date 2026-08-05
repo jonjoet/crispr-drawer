@@ -24,3 +24,15 @@ def test_storage_roots_must_be_distinct_after_normalization() -> None:
                 "CRISPR_DRAWER_GENOMES": "/genomes",
             }
         )
+
+
+def test_storage_roots_must_not_overlap_or_use_filesystem_root() -> None:
+    with pytest.raises(ConfigurationError, match="overlap"):
+        StorageConfig.from_mapping(
+            {
+                "CRISPR_DRAWER_SCRATCH": "/data",
+                "CRISPR_DRAWER_GENOMES": "/data/genomes",
+            }
+        )
+    with pytest.raises(ConfigurationError, match="filesystem root"):
+        StorageConfig.from_mapping({"CRISPR_DRAWER_SCRATCH": "/"})

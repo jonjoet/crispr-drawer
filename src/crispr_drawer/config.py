@@ -42,3 +42,15 @@ class StorageConfig:
         normalized = tuple(root.resolve(strict=False) for root in roots)
         if len(set(normalized)) != len(normalized):
             raise ConfigurationError("scratch, genome, and result roots must be distinct")
+        if any(root == Path("/") for root in normalized):
+            raise ConfigurationError("storage roots cannot be the filesystem root")
+        if any(
+            left in right.parents
+            for index, left in enumerate(normalized)
+            for right in normalized[index + 1 :]
+        ) or any(
+            right in left.parents
+            for index, left in enumerate(normalized)
+            for right in normalized[index + 1 :]
+        ):
+            raise ConfigurationError("scratch, genome, and result roots must not overlap")

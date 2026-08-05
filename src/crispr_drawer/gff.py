@@ -1,0 +1,60 @@
+"""Validation for optional plain GFF3 annotation uploads."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from crispr_drawer.errors import InputValidationError
+from crispr_drawer.models import SequenceRecord
+
+
+def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int) -> int:
+    if path.suffix.lower() in {".gb", ".gbk", ".genbank"}:
+        raise InputValidationError("GenBank input is unsupported; supply plain GFF3")
+    if path.is_symlink() or not path.is_file():
+        raise InputValidationError(f"GFF3 input is not a regular file: {path}")
+    if path.stat().st_size > max_bytes:
+        raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
+
+    lengths = {record.id: record.length for record in sequences}
+    saw_version = False
+    feature_count = 0
+    try:
+        with path.open("r", encoding="utf-8", newline=None) as handle:
+            for line_number, raw_line in enumerate(handle, start=1):
+                line = raw_line.rstrip("\r\n")
+                if not line or line.startswith("#"):
+                    if line == "##gff-version 3":
+                        saw_version = True
+                    if line == "##FASTA":
+                        raise InputValidationError(
+                            "embedded FASTA in GFF3 is unsupported; supply plain GFF3"
+                        )
+                    continue
+                columns = line.split("\t")
+                if len(columns) != 9:
+                    raise InputValidationError(f"GFF3 line {line_number} must have 9 columns")
+                sequence_id = columns[0]
+                if sequence_id not in lengths:
+                    raise InputValidationError(
+                        f"GFF3 sequence ID {sequence_id!r} is absent from the uploaded FASTA"
+                    )
+                try:
+                    start = int(columns[3])
+                    end = int(columns[4])
+                except ValueError as error:
+                    raise InputValidationError(
+                        f"GFF3 line {line_number} has non-integer coordinates"
+                    ) from error
+                if start < 1 or end < start or end > lengths[sequence_id]:
+                    raise InputValidationError(
+                        f"GFF3 line {line_number} coordinates fall outside {sequence_id}"
+                    )
+                feature_count += 1
+    except UnicodeDecodeError as error:
+        raise InputValidationError("GFF3 input must be UTF-8 text") from error
+    if not saw_version:
+        raise InputValidationError("GFF3 must declare ##gff-version 3")
+    if feature_count == 0:
+        raise InputValidationError("GFF3 contains no feature rows")
+    return feature_count

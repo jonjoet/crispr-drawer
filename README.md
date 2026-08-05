@@ -7,7 +7,9 @@ CHOPCHOP engine.
 
 The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
 scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines acceptance gates.
-Milestone 0 establishes executable contracts and does not yet perform biological workflows.
+Milestone 1 implements uploaded-genome validation, real Bowtie index preparation, immutable atomic
+publication, ready-only registry reads, and staging cleanup. Accession fetch remains deliberately
+gated on the deployment provider/egress ruling; guide design and Homarm remain later milestones.
 
 ## Safety and scope
 
@@ -67,11 +69,25 @@ network; version 1 provides no authentication.
 | `CRISPR_DRAWER_SCRATCH` | `/scratch` | Disposable uploads and working data |
 | `CRISPR_DRAWER_GENOMES` | `/genomes` | Durable immutable genome registry |
 | `CRISPR_DRAWER_RESULTS` | `/results` | Durable completed result bundles |
+| `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum uploaded FASTA records |
+| `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total uploaded genome bases |
+| `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded FASTA/GFF3 file |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used by Compose port publishing |
 | `CRISPR_DRAWER_PORT` | `8501` | Published host port |
 
-See [`docs/architecture.md`](docs/architecture.md) and
-[`docs/output-conventions.md`](docs/output-conventions.md) before adding domain code.
+The unified upload-side CLI is available inside the container:
+
+```bash
+crispr-drawer genome add --genome-id example --display-name "Example" --fasta /scratch/example.fa
+crispr-drawer genome list
+crispr-drawer genome inspect example
+crispr-drawer genome cleanup-staging
+```
+
+`genome fetch` exits with an explicit gated diagnostic until the accession ruling is made. There is
+no online removal command. See [`docs/genome-registry.md`](docs/genome-registry.md),
+[`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
+[`docs/output-conventions.md`](docs/output-conventions.md).
 
 ## License and provenance
 

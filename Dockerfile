@@ -28,6 +28,7 @@ RUN python3 -m pip install -r requirements-runtime.txt
 COPY pyproject.toml README.md LICENSE ./
 COPY src/ ./src/
 COPY streamlit_app/ ./streamlit_app/
+COPY scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 COPY vendor/chopchop/ /opt/chopchop/
 
 RUN python3 -m pip install --no-deps .
@@ -38,6 +39,7 @@ EXPOSE 8501
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"]
 
+ENTRYPOINT ["container-entrypoint"]
 CMD ["streamlit", "run", "streamlit_app/Home.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false"]
 
 FROM python3-runtime AS test
