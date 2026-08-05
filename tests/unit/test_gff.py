@@ -41,3 +41,10 @@ def test_genbank_annotation_is_rejected(tmp_path: Path) -> None:
     path.write_text("##gff-version 3\n", encoding="utf-8")
     with pytest.raises(InputValidationError, match="GenBank input is unsupported"):
         validate_gff3(path, SEQUENCES, 10_000)
+
+
+def test_genbank_annotation_content_is_rejected_when_misnamed(tmp_path: Path) -> None:
+    path = tmp_path / "misnamed.gff3"
+    path.write_text("LOCUS       TEST 4 bp DNA\nORIGIN\n        1 acgt\n//\n")
+    with pytest.raises(InputValidationError, match="GenBank input is unsupported"):
+        validate_gff3(path, SEQUENCES, 10_000)

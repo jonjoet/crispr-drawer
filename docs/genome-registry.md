@@ -13,7 +13,8 @@ Version 1 upload preparation accepts one DNA FASTA and an optional plain GFF3:
   indexing.
 - Optional GFF3 must declare `##gff-version 3`, contain feature rows with IDs matching the FASTA,
   and use in-bounds one-based inclusive coordinates. Embedded FASTA is rejected.
-- GenBank (`.gb`, `.gbk`, `.genbank`) is rejected explicitly. Inputs must be regular non-symlink
+- GenBank (`.gb`, `.gbk`, `.genbank`) is rejected explicitly by suffix, and a leading GenBank
+  `LOCUS` signature is rejected even when the input is misnamed. Inputs must be regular non-symlink
   files.
 
 The exact uploaded bytes are retained under `inputs/`. Normalized reference bytes and their FAI are
@@ -31,14 +32,20 @@ Every published directory contains canonical `manifest.json` with schema
 - exact capabilities, CRISPR Drawer/Bowtie versions, preparation limits, normalized line width, and
   Bowtie index prefix.
 
+Capability flags are derived from the declared artifact set and are checked when the manifest is
+read. The six declared Bowtie index files enable guide design. Homarm remains false until its
+version-bound minimap2 index is prepared and declared; a `ready` genome need not support every
+workflow.
+
 The source schema already defines the provenance required by a future accession source, but no
 provider or network adapter is implemented until the user confirms provider and deployment egress.
 Additional tool names may then be recorded without changing the object shape.
 
-A directory is selectable only when its name matches the manifest ID, the JSON is canonical and
-strictly valid, every declared path is present with the declared byte count/hash, there are no
-undeclared files, and no symlink occurs anywhere in the tree. Invalid and dot-prefixed directories
-are excluded from `list` and fail `inspect`.
+`list` cheaply checks the directory name, canonical strict manifest, declared file set, byte counts,
+and absence of symlinks without reading every durable artifact. `inspect` and every point of use
+add full SHA-256 verification. A directory is selectable for a workflow only after that full check.
+Invalid and dot-prefixed directories are excluded from `list`; checksum corruption fails `inspect`
+and point-of-use selection even when an equal-size mutation remains visible in `list`.
 
 ## Publication lifecycle
 
@@ -47,10 +54,10 @@ complete tree validates does publication:
 
 1. create a unique child of `/genomes/.staging/` on the destination volume;
 2. copy the complete scratch tree;
-3. compare the copied file-set, byte counts, and SHA-256 with scratch;
-4. re-read and validate the copied manifest/inventory;
-5. perform the final no-overwrite check; and
-6. rename the non-empty staging directory to its final sibling.
+3. re-read the copied canonical manifest and verify its exact file inventory, byte counts, and
+   SHA-256 once on the destination volume;
+4. perform the final no-overwrite check; and
+5. rename the non-empty staging directory to its final sibling.
 
 Normal exceptions remove their staging child in `finally`. A simultaneous same-ID publication has
 exactly one winner; the other cannot replace the winner's non-empty directory. No failed or partial

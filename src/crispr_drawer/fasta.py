@@ -142,3 +142,18 @@ def _validate_regular_input(path: Path, max_bytes: int) -> None:
         raise InputValidationError(f"input is not a regular file: {path}")
     if path.stat().st_size > max_bytes:
         raise InputValidationError(f"input exceeds configured maximum of {max_bytes} bytes")
+    _reject_genbank_signature(path)
+
+
+def _reject_genbank_signature(path: Path) -> None:
+    with path.open("rb") as handle:
+        prefix = handle.read(4096)
+    for line in prefix.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if re.match(rb"LOCUS\s", stripped):
+            raise InputValidationError(
+                "GenBank input is unsupported; supply FASTA and optional GFF3"
+            )
+        break

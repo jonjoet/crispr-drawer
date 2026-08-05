@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from pathlib import PurePosixPath
 from typing import cast
 
+from crispr_drawer.bowtie import BOWTIE_SMALL_INDEX_SUFFIXES
 from crispr_drawer.errors import ManifestValidationError
 from crispr_drawer.serialization import JsonValue
 
@@ -314,11 +315,7 @@ class GenomeManifest:
         self.validate()
         return {
             "artifacts": [record.to_json() for record in self.artifacts],
-            "capabilities": {
-                "annotations": self.annotation_available,
-                "guide_design": True,
-                "homarm": True,
-            },
+            "capabilities": cast(dict[str, JsonValue], self.capability_flags()),
             "created_at": self.created_at,
             "display_name": self.display_name,
             "genome_id": self.genome_id,
@@ -351,11 +348,11 @@ class GenomeManifest:
         capabilities = _strict_object(
             data["capabilities"], {"annotations", "guide_design", "homarm"}, "capabilities"
         )
-        if capabilities["guide_design"] is not True or capabilities["homarm"] is not True:
-            raise ManifestValidationError("ready genomes must support guide_design and homarm")
-        annotation = capabilities["annotations"]
-        if not isinstance(annotation, bool):
-            raise ManifestValidationError("annotation capability must be boolean")
+        parsed_capabilities: dict[str, bool] = {}
+        for name, capability in capabilities.items():
+            if not isinstance(capability, bool):
+                raise ManifestValidationError(f"{name} capability must be boolean")
+            parsed_capabilities[name] = capability
         tools_object = _object(data["tools"], "tools")
         tools = {
             _string(key, "tool name"): _string(item, "tool version")
@@ -377,12 +374,33 @@ class GenomeManifest:
             ),
             tools=tools,
             preparation=PreparationInfo.from_json(data["preparation"]),
-            annotation_available=annotation,
+            annotation_available=parsed_capabilities["annotations"],
             schema_version=_string(data["schema_version"], "schema version"),
             state=_string(data["state"], "manifest state"),
         )
         result.validate()
+        if parsed_capabilities != result.capability_flags():
+            raise ManifestValidationError(
+                "capabilities do not match the manifest's declared artifact set"
+            )
         return result
+
+    def capability_flags(self) -> dict[str, bool]:
+        """Derive workflow capabilities from the immutable declared artifact set."""
+
+        paths_by_role: dict[str, set[str]] = {}
+        for record in (*self.inputs, *self.artifacts):
+            paths_by_role.setdefault(record.role, set()).add(record.path)
+        required_bowtie = {
+            self.preparation.bowtie_index_prefix + suffix
+            for suffix in BOWTIE_SMALL_INDEX_SUFFIXES
+        }
+        has_reference = bool(paths_by_role.get("normalized_fasta"))
+        return {
+            "annotations": self.annotation_available,
+            "guide_design": required_bowtie.issubset(paths_by_role.get("bowtie_index", set())),
+            "homarm": has_reference and bool(paths_by_role.get("minimap2_index")),
+        }
 
 
 def _strict_object(value: object, keys: set[str], label: str) -> dict[str, object]:

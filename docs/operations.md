@@ -3,8 +3,9 @@
 ## Storage
 
 Back up the durable genome and result volumes. Scratch is intentionally disposable. Published
-genome directories are immutable; modifying one causes checksum validation to fail and removes it
-from selection.
+genome directories are immutable. Full checksum validation at `inspect` and point of use rejects a
+modified tree. The cheap `list` path checks manifest shape, inventory, and byte counts but does not
+rehash every artifact, so an equal-size mutation can remain listed while still being unusable.
 
 ## Staging cleanup
 

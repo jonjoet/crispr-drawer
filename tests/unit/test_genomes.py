@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,11 @@ def test_upload_publishes_strict_ready_manifest_and_artifacts(tmp_path: Path) ->
     assert (published / "inputs/source.fasta").read_bytes() == fasta.read_bytes()
     assert (published / "reference/reference.fasta").read_text().endswith("ACGTACGT\n")
     assert len([record for record in manifest.artifacts if record.role == "bowtie_index"]) == 6
+    assert manifest.capability_flags() == {
+        "annotations": True,
+        "guide_design": True,
+        "homarm": False,
+    }
     assert registry.list_ready() == (manifest,)
     assert list(registry.storage.scratch.iterdir()) == []
 
@@ -81,11 +87,41 @@ def test_tampered_or_hidden_directories_are_not_selectable(tmp_path: Path) -> No
     fasta = _fasta(tmp_path)
     published = registry.add_upload("ready", "Ready", fasta, created_at="2026-08-05T12:00:00Z")
     (registry.storage.genomes / ".partial").mkdir()
-    (published / "reference/reference.fasta").write_text(">chr1\nAAAA\n")
+    manifest = registry.inspect("ready")
+    reference = published / "reference/reference.fasta"
+    reference.write_bytes(reference.read_bytes().replace(b"ACGTACGT", b"AAAAAAAA"))
 
-    assert registry.list_ready() == ()
+    assert registry.list_ready() == (manifest,)
     with pytest.raises(ManifestValidationError, match="checksum mismatch"):
         registry.inspect("ready")
+
+
+def test_capabilities_are_derived_from_declared_artifacts(tmp_path: Path) -> None:
+    registry = _registry(tmp_path)
+    registry.add_upload(
+        "capabilities", "Capabilities", _fasta(tmp_path), created_at="2026-08-05T12:00:00Z"
+    )
+    manifest = registry.inspect("capabilities")
+    degraded = replace(
+        manifest,
+        artifacts=tuple(
+            record
+            for record in manifest.artifacts
+            if not (record.role == "bowtie_index" and record.path.endswith(".1.ebwt"))
+        ),
+    )
+    encoded = degraded.to_json()
+
+    assert encoded["capabilities"] == {
+        "annotations": False,
+        "guide_design": False,
+        "homarm": False,
+    }
+    assert type(manifest).from_json(encoded) == degraded
+
+    encoded["capabilities"]["guide_design"] = True  # type: ignore[index]
+    with pytest.raises(ManifestValidationError, match="declared artifact set"):
+        type(manifest).from_json(encoded)
 
 
 def test_cleanup_covers_both_durable_volumes(tmp_path: Path) -> None:

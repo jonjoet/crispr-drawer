@@ -84,7 +84,7 @@ class GenomeRegistry:
             if path.name.startswith(".") or path.is_symlink() or not path.is_dir():
                 continue
             try:
-                manifest = self._inspect_path(path)
+                manifest = self._inspect_path(path, verify_checksums=False)
             except (ManifestValidationError, OSError):
                 continue
             ready.append(manifest)
@@ -168,13 +168,13 @@ class GenomeRegistry:
         verify_manifest_inventory(work, manifest)
         return publish_tree(work, self.storage.genomes, genome_id, _validate_published_tree)
 
-    def _inspect_path(self, path: Path) -> GenomeManifest:
+    def _inspect_path(self, path: Path, *, verify_checksums: bool = True) -> GenomeManifest:
         manifest = read_manifest(path)
         if manifest.genome_id != path.name:
             raise ManifestValidationError(
                 "manifest genome ID does not match its registry directory"
             )
-        verify_manifest_inventory(path, manifest)
+        verify_manifest_inventory(path, manifest, verify_checksums=verify_checksums)
         return manifest
 
 

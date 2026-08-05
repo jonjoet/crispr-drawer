@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from crispr_drawer.errors import InputValidationError
@@ -15,6 +16,7 @@ def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: 
         raise InputValidationError(f"GFF3 input is not a regular file: {path}")
     if path.stat().st_size > max_bytes:
         raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
+    _reject_genbank_signature(path)
 
     lengths = {record.id: record.length for record in sequences}
     saw_version = False
@@ -58,3 +60,15 @@ def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: 
     if feature_count == 0:
         raise InputValidationError("GFF3 contains no feature rows")
     return feature_count
+
+
+def _reject_genbank_signature(path: Path) -> None:
+    with path.open("rb") as handle:
+        prefix = handle.read(4096)
+    for line in prefix.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        if re.match(rb"LOCUS\s", stripped):
+            raise InputValidationError("GenBank input is unsupported; supply plain GFF3")
+        break

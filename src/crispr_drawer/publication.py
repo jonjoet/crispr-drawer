@@ -9,7 +9,6 @@ from collections.abc import Callable
 from pathlib import Path
 
 from crispr_drawer.errors import PublicationError
-from crispr_drawer.files import sha256_file
 from crispr_drawer.models import validate_genome_id
 
 TreeValidator = Callable[[Path], None]
@@ -21,7 +20,7 @@ def publish_tree(
     """Copy a completed scratch tree into late staging, verify it, then rename it."""
 
     validate_genome_id(final_name)
-    source_snapshot = _tree_snapshot(source)
+    _validate_source_tree(source)
     if destination_root.is_symlink():
         raise PublicationError(f"destination root cannot be a symlink: {destination_root}")
     destination_root.mkdir(parents=True, exist_ok=True)
@@ -38,8 +37,6 @@ def publish_tree(
     staging_path = staging_root / f"{final_name}.{uuid.uuid4().hex}"
     try:
         shutil.copytree(source, staging_path, copy_function=shutil.copy2)
-        if _tree_snapshot(staging_path) != source_snapshot:
-            raise PublicationError("copied staging tree does not match completed scratch tree")
         validator(staging_path)
         if final_path.exists() or final_path.is_symlink():
             raise PublicationError(f"destination appeared during publication: {final_name}")
@@ -73,16 +70,15 @@ def cleanup_staging(destination_root: Path) -> tuple[str, ...]:
     return tuple(removed)
 
 
-def _tree_snapshot(root: Path) -> dict[str, tuple[int, str]]:
+def _validate_source_tree(root: Path) -> None:
     if root.is_symlink() or not root.is_dir():
         raise PublicationError(f"publication source is not a regular directory: {root}")
-    snapshot: dict[str, tuple[int, str]] = {}
+    has_file = False
     for path in sorted(root.rglob("*")):
         relative = path.relative_to(root).as_posix()
         if path.is_symlink():
             raise PublicationError(f"publication tree contains a symlink: {relative}")
         if path.is_file():
-            snapshot[relative] = (path.stat().st_size, sha256_file(path))
-    if not snapshot:
+            has_file = True
+    if not has_file:
         raise PublicationError("publication tree contains no files")
-    return snapshot

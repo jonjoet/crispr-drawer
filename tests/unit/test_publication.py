@@ -41,9 +41,13 @@ def test_copy_corruption_never_becomes_selectable(
         (result / "manifest.json").write_text("corrupt\n", encoding="utf-8")
         return result
 
+    def validate_copy(path: Path) -> None:
+        if (path / "manifest.json").read_text(encoding="utf-8") != "{}\n":
+            raise PublicationError("copied staging tree failed validation")
+
     monkeypatch.setattr(publication.shutil, "copytree", corrupting_copytree)
-    with pytest.raises(PublicationError, match="does not match"):
-        publish_tree(source, destination, "genome-1", lambda path: None)
+    with pytest.raises(PublicationError, match="failed validation"):
+        publish_tree(source, destination, "genome-1", validate_copy)
     assert not (destination / "genome-1").exists()
     assert list((destination / ".staging").iterdir()) == []
 

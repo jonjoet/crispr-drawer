@@ -52,3 +52,12 @@ def test_genbank_suffix_is_rejected_even_when_content_looks_like_fasta(tmp_path:
     source.write_text(">chr1\nACGT\n", encoding="utf-8")
     with pytest.raises(InputValidationError, match="GenBank input is unsupported"):
         normalize_fasta(source, tmp_path / "out.fa", GenomeLimits())
+
+
+def test_genbank_content_is_rejected_when_named_like_fasta(tmp_path: Path) -> None:
+    source = tmp_path / "misnamed.fasta"
+    source.write_text(
+        "LOCUS       TEST 4 bp DNA\nORIGIN\n        1 acgt\n//\n", encoding="utf-8"
+    )
+    with pytest.raises(InputValidationError, match="GenBank input is unsupported"):
+        normalize_fasta(source, tmp_path / "out.fa", GenomeLimits())

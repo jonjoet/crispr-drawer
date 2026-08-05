@@ -48,7 +48,9 @@ def read_manifest(root: Path) -> GenomeManifest:
     return manifest
 
 
-def verify_manifest_inventory(root: Path, manifest: GenomeManifest) -> None:
+def verify_manifest_inventory(
+    root: Path, manifest: GenomeManifest, *, verify_checksums: bool = True
+) -> None:
     manifest.validate()
     expected = {record.path: record for record in (*manifest.inputs, *manifest.artifacts)}
     actual: set[str] = set()
@@ -68,5 +70,7 @@ def verify_manifest_inventory(root: Path, manifest: GenomeManifest) -> None:
         path = root / relative
         if path.is_symlink():
             raise ManifestValidationError(f"artifact cannot be a symlink: {relative}")
-        if path.stat().st_size != record.bytes or sha256_file(path) != record.sha256:
+        if path.stat().st_size != record.bytes:
+            raise ManifestValidationError(f"artifact size mismatch: {relative}")
+        if verify_checksums and sha256_file(path) != record.sha256:
             raise ManifestValidationError(f"artifact checksum mismatch: {relative}")
