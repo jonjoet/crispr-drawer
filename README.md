@@ -135,5 +135,5 @@ persistence checks are recorded in
 
 ## License and provenance
 
-CRISPR Drawer is Apache-2.0. Vendored CHOPCHOP retains its own license and exact-source provenance
+CRISPR Drawer is MIT licensed. Vendored CHOPCHOP retains its own license and exact-source provenance
 in [`vendor/chopchop/UPSTREAM.md`](vendor/chopchop/UPSTREAM.md).

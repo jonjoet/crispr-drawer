@@ -40,7 +40,7 @@ records commit, dirty state, start time, and purpose.
 
 - Initialize `main`, preserve the governing brief, and establish repository-local ignores for
   Python/build/runtime artifacts. Agent state directories are ignored globally.
-- Add an Apache-2.0 project license, README, architecture decision record, output/coordinate
+- Add an MIT project license, README, architecture decision record, output/coordinate
   conventions, and operator-supplied legacy deployment provenance.
 - Vendor `JokingHero/chopchop` exactly at commit
   `a5638846852368ceb524241261fcfcf774942edf`, without upstream Git metadata; preserve its license

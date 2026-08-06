@@ -56,7 +56,7 @@ that is a simplicity decision rather than a surviving prohibition.
   operator-supplied evidence from the deployment host, not a locally reproducible inspection; keep
   the command and output in the new repository's provenance record. It establishes no hidden
   `chopchop.py` patch on that inspected image.
-- Follow the Apache-2.0 license in the source repository, per the user's decision.
+- Follow the MIT license in the source repository, per the user's updated 2026-08-06 decision.
 - Target bacterial and yeast genomes. Large-eukaryote scale is explicitly out of scope.
 - No GenBank input or output. This is an explicit user ruling: JBrowse tracks replace the old
   annotated-guide GenBank path.
