@@ -25,6 +25,31 @@ and require backups. Ensure UID/GID `10001:10001` can write the selected paths b
 service. Deployment-specific paths and published ports belong in the environment, never as local
 edits to the governed Compose file.
 
+### Changing the port
+
+Compose reads a `.env` file next to `compose.yaml`. To publish the application on loopback port
+`8601`, for example, add:
+
+```text
+CRISPR_DRAWER_PORT=8601
+```
+
+Then render and apply the configuration:
+
+```bash
+docker compose config
+docker compose up -d
+```
+
+Browse to `http://127.0.0.1:8601`. The selected host port must be available; container port `8501`
+is intentionally fixed. For the Windows tunnel launcher, the last argument is the remote
+application port and must match `CRISPR_DRAWER_PORT`; the preceding argument is the independently
+selectable local browser port:
+
+```bat
+connect-crispr-drawer.bat user@crispr-vm 22 8601 8601
+```
+
 The default rendered host mapping is `127.0.0.1:8501`, so the UI is not reachable directly from
 another machine. Streamlit listens on the container network interface because Docker forwarding
 requires it; the loopback-only host publication is the effective access boundary. On Windows,
@@ -47,6 +72,56 @@ For deliberate direct access on a trusted company network, set
 deployment host and configured port, such as `http://crispr-vm:8501`. Apply the deployment
 firewall/network policy first. Version 1 has no authentication, so do not use the network override
 on an untrusted or publicly reachable interface.
+
+## Configuration reference
+
+The following are all supported production inputs to `compose.yaml`. Put overrides in the `.env`
+file next to `compose.yaml`, run `docker compose config` to inspect the resolved values, and apply
+them with `docker compose up -d`. Counts, byte limits, and timeouts must be positive integers.
+
+### Compose, network, and storage
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used for the published UI port; use `0.0.0.0` only on a protected trusted network |
+| `CRISPR_DRAWER_PORT` | `8501` | Host port for the UI; the container continues to listen on `8501` |
+| `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Named volume or host path mounted at `/scratch` for disposable work |
+| `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Named volume or host path mounted at `/genomes` for the durable genome registry |
+| `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Named volume or host path mounted at `/results` for durable completed runs |
+| `CRISPR_DRAWER_VCS_REF` | `unknown` | Revision recorded in the image metadata during a Compose build |
+
+### Genome onboarding
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum FASTA records in one uploaded genome |
+| `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total bases in one uploaded genome |
+| `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes for a genome upload, fetched package, or selected package member |
+| `CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS` | `900` | Timeout for one NCBI Datasets accession fetch |
+
+### Guide design
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `CRISPR_DRAWER_MAX_TARGET_RECORDS` | `100` | Maximum target records in one FASTA submission |
+| `CRISPR_DRAWER_MAX_TARGET_BASES` | `400000` | Maximum total target bases in one submission |
+| `CRISPR_DRAWER_MAX_TARGET_INPUT_BYTES` | `2000000` | Maximum target FASTA file size in bytes |
+| `CRISPR_DRAWER_MAX_TARGET_RECORD_BASES` | `40000` | Maximum bases in one target record |
+
+### Homarm
+
+| Variable | Default | Meaning |
+|---|---:|---|
+| `CRISPR_DRAWER_MAX_DONOR_RECORDS` | `1000` | Maximum complete donor records in one submission |
+| `CRISPR_DRAWER_MAX_DONOR_BASES` | `20000000` | Maximum total donor bases in one submission |
+| `CRISPR_DRAWER_MAX_DONOR_INPUT_BYTES` | `40000000` | Maximum complete-donor FASTA file size in bytes |
+| `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Timeout for one complete multi-FASTA minimap2 alignment |
+
+The container-internal paths `CRISPR_DRAWER_SCRATCH=/scratch`,
+`CRISPR_DRAWER_GENOMES=/genomes`, and `CRISPR_DRAWER_RESULTS=/results` are fixed by the supported
+Compose wiring. Change their host storage locations with the corresponding `*_MOUNT` variables,
+not by changing the container paths. Internal executable paths and test-only switches are image
+development controls rather than supported production configuration.
 
 UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
 to a unique scratch directory, and completed runs publish atomically to the durable volumes.
