@@ -104,6 +104,7 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Compose named volume or deployment host path mounted at `/scratch` |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Compose named volume or deployment host path mounted at `/genomes` |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Compose named volume or deployment host path mounted at `/results` |
+| `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve modes/timestamps/extended attributes during publication; set `false` for SMB/CIFS compatibility |
 
 The unified upload-side CLI is available inside the container:
 

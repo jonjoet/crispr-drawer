@@ -93,6 +93,7 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Named volume or host path mounted at `/scratch` for disposable work |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Named volume or host path mounted at `/genomes` for the durable genome registry |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Named volume or host path mounted at `/results` for durable completed runs |
+| `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve file metadata during durable publication; set `false` for SMB/CIFS mounts that reject those operations |
 | `CRISPR_DRAWER_VCS_REF` | `unknown` | Revision recorded in the image metadata during a Compose build |
 
 ### Genome onboarding
@@ -127,6 +128,27 @@ The container-internal paths `CRISPR_DRAWER_SCRATCH=/scratch`,
 Compose wiring. Change their host storage locations with the corresponding `*_MOUNT` variables,
 not by changing the container paths. Internal executable paths and test-only switches are image
 development controls rather than supported production configuration.
+
+### SMB/CIFS durable storage
+
+SMB storage is supported when the share permits the container identity to create, read, rename,
+and delete files and directories. Mount the share on the Docker host with deployment-appropriate
+credentials and numeric ownership/mode mapping for UID/GID `10001:10001`. For example, the relevant
+mount options commonly include `uid=10001,gid=10001,forceuid,forcegid,file_mode=0640,dir_mode=0750`;
+server ACLs still govern access, and the exact options depend on the SMB server and host policy.
+
+Many SMB servers reject attempts to preserve POSIX modes, timestamps, or extended attributes even
+when ordinary file writes work. In that case set:
+
+```text
+CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA=false
+```
+
+This compatibility mode copies regular file bytes and directory structure without issuing metadata
+preservation operations. It does not weaken artifact integrity: the copied staging tree is still
+validated against its checksummed manifest before the same-share staging directory is atomically
+renamed into place. The setting applies to both genome and completed-result publication. Scratch
+can remain on fast local storage while `/genomes` and `/results` use SMB-backed bind mounts.
 
 UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
 to a unique scratch directory, and completed runs publish atomically to the durable volumes.

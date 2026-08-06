@@ -12,6 +12,7 @@ from crispr_drawer.errors import PublicationError
 from crispr_drawer.models import validate_genome_id
 
 TreeValidator = Callable[[Path], None]
+_PRESERVE_METADATA_ENV = "CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA"
 
 
 def publish_tree(
@@ -21,6 +22,7 @@ def publish_tree(
 
     validate_genome_id(final_name)
     _validate_source_tree(source)
+    preserve_metadata = _preserve_publication_metadata()
     if destination_root.is_symlink():
         raise PublicationError(f"destination root cannot be a symlink: {destination_root}")
     destination_root.mkdir(parents=True, exist_ok=True)
@@ -36,7 +38,10 @@ def publish_tree(
 
     staging_path = staging_root / f"{final_name}.{uuid.uuid4().hex}"
     try:
-        shutil.copytree(source, staging_path, copy_function=shutil.copy2)
+        if preserve_metadata:
+            shutil.copytree(source, staging_path, copy_function=shutil.copy2)
+        else:
+            _copy_tree_without_metadata(source, staging_path)
         validator(staging_path)
         if final_path.exists() or final_path.is_symlink():
             raise PublicationError(f"destination appeared during publication: {final_name}")
@@ -80,5 +85,39 @@ def _validate_source_tree(root: Path) -> None:
             raise PublicationError(f"publication tree contains a symlink: {relative}")
         if path.is_file():
             has_file = True
+        elif not path.is_dir():
+            raise PublicationError(f"publication tree contains a special file: {relative}")
     if not has_file:
         raise PublicationError("publication tree contains no files")
+
+
+def _preserve_publication_metadata() -> bool:
+    raw = os.environ.get(_PRESERVE_METADATA_ENV, "true").strip().lower()
+    if raw in {"1", "true", "yes", "on"}:
+        return True
+    if raw in {"0", "false", "no", "off"}:
+        return False
+    raise PublicationError(
+        f"{_PRESERVE_METADATA_ENV} must be true or false, got {raw!r}"
+    )
+
+
+def _copy_tree_without_metadata(source: Path, destination: Path) -> None:
+    """Copy regular file bytes and directories without POSIX metadata operations."""
+
+    destination.mkdir(mode=0o750)
+    for source_path in sorted(source.iterdir(), key=lambda path: path.name):
+        relative = source_path.relative_to(source).as_posix()
+        destination_path = destination / source_path.name
+        if source_path.is_symlink():
+            raise PublicationError(f"publication tree contains a symlink: {relative}")
+        if source_path.is_dir():
+            _copy_tree_without_metadata(source_path, destination_path)
+        elif source_path.is_file():
+            with (
+                source_path.open("rb") as source_handle,
+                destination_path.open("xb") as destination_handle,
+            ):
+                shutil.copyfileobj(source_handle, destination_handle)
+        else:
+            raise PublicationError(f"publication tree contains a special file: {relative}")

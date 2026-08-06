@@ -29,23 +29,75 @@ def test_publish_tree_copies_verifies_and_renames(tmp_path: Path) -> None:
     assert list((destination / ".staging").iterdir()) == []
 
 
-def test_copy_corruption_never_becomes_selectable(
+def test_publish_tree_can_skip_metadata_for_smb(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _source(tmp_path)
+    nested = source / "nested"
+    nested.mkdir()
+    (nested / "artifact.bin").write_bytes(b"artifact\x00bytes")
+    (source / "empty").mkdir()
+    destination = tmp_path / "genomes"
+    monkeypatch.setenv("CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA", "false")
+
+    def reject_copytree(*args: object, **kwargs: object) -> Path:
+        raise OSError(1, "metadata preservation is unavailable")
+
+    monkeypatch.setattr(publication.shutil, "copytree", reject_copytree)
+
+    result = publish_tree(source, destination, "smb-safe", lambda path: None)
+
+    assert (result / "manifest.json").read_text(encoding="utf-8") == "{}\n"
+    assert (result / "nested" / "artifact.bin").read_bytes() == b"artifact\x00bytes"
+    assert (result / "empty").is_dir()
+    assert list((destination / ".staging").iterdir()) == []
+
+
+def test_publish_tree_rejects_invalid_metadata_setting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = _source(tmp_path)
     destination = tmp_path / "genomes"
-    real_copytree = shutil.copytree
+    monkeypatch.setenv("CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA", "sometimes")
 
-    def corrupting_copytree(src: Path, dst: Path, **kwargs: object) -> Path:
-        result = real_copytree(src, dst, **kwargs)
-        (result / "manifest.json").write_text("corrupt\n", encoding="utf-8")
-        return result
+    with pytest.raises(PublicationError, match="must be true or false"):
+        publish_tree(source, destination, "genome-1", lambda path: None)
+
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("preserve_metadata", ["true", "false"])
+def test_copy_corruption_never_becomes_selectable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preserve_metadata: str
+) -> None:
+    source = _source(tmp_path)
+    destination = tmp_path / "genomes"
+    monkeypatch.setenv("CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA", preserve_metadata)
+
+    if preserve_metadata == "true":
+        real_copytree = shutil.copytree
+
+        def corrupting_copytree(src: Path, dst: Path, **kwargs: object) -> Path:
+            result = real_copytree(src, dst, **kwargs)
+            (result / "manifest.json").write_text("corrupt\n", encoding="utf-8")
+            return result
+
+        monkeypatch.setattr(publication.shutil, "copytree", corrupting_copytree)
+    else:
+        real_content_copy = publication._copy_tree_without_metadata
+
+        def corrupting_content_copy(src: Path, dst: Path) -> None:
+            real_content_copy(src, dst)
+            (dst / "manifest.json").write_text("corrupt\n", encoding="utf-8")
+
+        monkeypatch.setattr(
+            publication, "_copy_tree_without_metadata", corrupting_content_copy
+        )
 
     def validate_copy(path: Path) -> None:
         if (path / "manifest.json").read_text(encoding="utf-8") != "{}\n":
             raise PublicationError("copied staging tree failed validation")
 
-    monkeypatch.setattr(publication.shutil, "copytree", corrupting_copytree)
     with pytest.raises(PublicationError, match="failed validation"):
         publish_tree(source, destination, "genome-1", validate_copy)
     assert not (destination / "genome-1").exists()
