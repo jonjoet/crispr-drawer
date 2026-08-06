@@ -79,6 +79,8 @@ RUN ldconfig \
     && python2.7 -c "import keras, sklearn, theano; print(keras.__version__, sklearn.__version__, theano.__version__)" \
     && python3 -m pip install --no-deps .
 
+ENV PYTHONPATH=/app
+
 USER 10001:10001
 EXPOSE 8501
 

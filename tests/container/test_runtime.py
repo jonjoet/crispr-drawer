@@ -33,3 +33,18 @@ def test_pinned_minimap2_is_in_the_runtime() -> None:
         text=True,
     )
     assert result.stdout.strip() == "2.30-r1287"
+
+
+def test_streamlit_application_package_is_importable_outside_app_workdir() -> None:
+    result = subprocess.run(
+        [
+            "python3",
+            "-c",
+            "from streamlit_app.ui_pages import render_genomes; print(render_genomes.__name__)",
+        ],
+        cwd="/",
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stdout.strip() == "render_genomes"
