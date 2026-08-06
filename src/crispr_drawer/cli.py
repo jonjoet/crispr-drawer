@@ -10,7 +10,8 @@ from pathlib import Path
 from crispr_drawer import __version__
 from crispr_drawer.errors import CrisprDrawerError
 from crispr_drawer.genomes import GenomeRegistry
-from crispr_drawer.guides import PROFILES, GuideDesigner, GuideParameters
+from crispr_drawer.guide_exports import GuideWorkflow
+from crispr_drawer.guides import PROFILES, GuideParameters
 from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_bytes, stable_tsv_bytes
 
 Handler = Callable[[argparse.Namespace], int]
@@ -66,7 +67,9 @@ def build_parser() -> argparse.ArgumentParser:
         "design", help="run pinned CHOPCHOP sequentially for target FASTA records"
     )
     design.add_argument("--targets", required=True, type=Path)
+    design.add_argument("--annotation", type=Path)
     design.add_argument("--genome-id", required=True)
+    design.add_argument("--output-name")
     design.add_argument("--enzyme", required=True, choices=tuple(PROFILES))
     design.add_argument("--pam")
     design.add_argument("--guide-length", type=int)
@@ -180,13 +183,21 @@ def _guides_design(args: argparse.Namespace) -> int:
         ),
     )
     genome = GenomeRegistry.from_environment().resolve_for_guide_design(str(args.genome_id))
-    run = GuideDesigner.from_environment().design(args.targets, genome, parameters)
+    run = GuideWorkflow.from_environment().run(
+        args.targets,
+        genome,
+        parameters,
+        annotation_path=args.annotation,
+        result_id=str(args.output_name) if args.output_name is not None else None,
+    )
     value: JsonValue = {
+        "archive": str(run.archive),
         "combined_table": str(run.combined_table),
         "metadata": str(run.metadata),
+        "result_id": run.result_id,
         "succeeded": sum(target.status == "succeeded" for target in run.targets),
         "failed": sum(target.status == "failed" for target in run.targets),
-        "work_directory": str(run.work_directory),
+        "result_directory": str(run.directory),
     }
     sys.stdout.buffer.write(canonical_json_bytes(value))
     return 0

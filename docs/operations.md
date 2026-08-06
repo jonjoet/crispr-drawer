@@ -65,10 +65,21 @@ explicit target failure; successful sibling records continue.
 Target records run sequentially. A target-level engine failure is recorded under that target's raw
 directory and does not discard successful siblings. Every run retains normalized per-target FASTA,
 the exact argv, the generated CHOPCHOP configuration, stdout, stderr, engine files, execution timing
-and child-process resource metrics, combined guide TSV, and `run_metadata.json` in the reported
-scratch directory. The adapter applies a 900-second timeout independently to each target. Scratch
-is not a durable result store; copy or inspect these development outputs promptly. Milestone 3 adds
-checksum-bound atomic publication to `/results`.
+and child-process resource metrics. The adapter applies a 900-second timeout independently to each
+target.
+
+The completed result is built and validated in scratch, copied into a late `/results/.staging`
+directory, verified again, and atomically renamed to `/results/<result-id>`. `--output-name` supplies
+that stable ID and never overwrites an existing result. Without it, the library derives a unique
+lowercase ID from the input filename, UTC time, and a random suffix. Normal failures remove scratch
+and staging; startup cleanup removes abandoned staging after interruption.
+
+An optional `--annotation` accepts plain GFF3 only. For one target record, exactly one annotation
+sequence ID may rename that record before design and the original ID is retained as an alias. For
+multiple targets, the annotation and FASTA sequence-ID sets must match exactly. Accepted annotation
+bytes are preserved unchanged. Guides remain on the submitted target reference; the bundle never
+back-maps them to the registered genome and never creates an off-target feature track. See
+[`guide-results.md`](guide-results.md) for the file contract and JBrowse launch instructions.
 
 The adapter performs a full registry checksum validation before resolving the exact six Bowtie
 artifacts. Stored manifest capability booleans filter UI choices only; they never replace this

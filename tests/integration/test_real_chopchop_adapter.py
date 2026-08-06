@@ -8,6 +8,7 @@ from crispr_drawer.config import StorageConfig
 from crispr_drawer.fasta import GenomeLimits
 from crispr_drawer.files import sha256_file
 from crispr_drawer.genomes import GenomeRegistry
+from crispr_drawer.guide_exports import GuideWorkflow, validate_guide_result_tree
 from crispr_drawer.guides import GuideDesigner, GuideLimits, GuideParameters
 
 _KIM_FIXTURES = Path(__file__).parents[1] / "fixtures" / "kim"
@@ -65,7 +66,13 @@ def test_real_engine_closes_registry_artifacts_and_isolates_targets(tmp_path: Pa
         ),
         encoding="utf-8",
     )
-    cpf1_run = designer.design(cpf1_input, genome, GuideParameters.defaults("cpf1"))
+    cpf1_run = GuideWorkflow(designer, storage.results).run(
+        cpf1_input,
+        genome,
+        GuideParameters.defaults("cpf1"),
+        result_id="m3-real-engine",
+        created_at="2026-08-05T12:00:00Z",
+    )
 
     assert [target.status for target in cpf1_run.targets] == [
         "succeeded",
@@ -84,6 +91,23 @@ def test_real_engine_closes_registry_artifacts_and_isolates_targets(tmp_path: Pa
     cpf1_argv = cpf1_run.targets[0].argv
     assert cpf1_argv is not None
     assert cpf1_argv[cpf1_argv.index("-M") + 1] == "TTTM"
+    validate_guide_result_tree(cpf1_run.directory)
+    config = json.loads((cpf1_run.directory / "config.json").read_text())
+    reference_adapter = config["assemblies"][0]["sequence"]["adapter"]
+    assert reference_adapter["fastaLocation"] == {"uri": "targets.fasta"}
+    assert reference_adapter["faiLocation"] == {"uri": "targets.fasta.fai"}
+    assert [track["trackId"] for track in config["tracks"]] == ["designed-guides"]
+    feature_lines = [
+        line
+        for line in (cpf1_run.directory / "guides.gff3").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert len(feature_lines) == len(cpf1_run.rows)
+    reference_lengths = {"with-site": len(cpf1_target), "boundary-site": len(boundary_target)}
+    for line in feature_lines:
+        columns = line.split("\t")
+        assert columns[0] in reference_lengths
+        assert 1 <= int(columns[3]) <= int(columns[4]) <= reference_lengths[columns[0]]
 
     tttn_parameters = GuideParameters(
         GuideParameters.defaults("cpf1").profile,

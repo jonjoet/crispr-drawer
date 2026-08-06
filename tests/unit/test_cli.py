@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from crispr_drawer.cli import GenomeRegistry, GuideDesigner, main
+from crispr_drawer.cli import GenomeRegistry, GuideWorkflow, main
 from crispr_drawer.genomes import RegistryIssue
 
 
@@ -106,19 +106,31 @@ def test_guide_cli_calls_shared_designer_surface(
             return genome
 
     class FakeDesigner:
-        def design(self, targets: Path, selected: object, parameters: object) -> object:
+        def run(
+            self,
+            targets: Path,
+            selected: object,
+            parameters: object,
+            *,
+            annotation_path: Path | None,
+            result_id: str | None,
+        ) -> object:
             seen["targets"] = targets
             seen["genome"] = selected
             seen["parameters"] = parameters
+            seen["annotation"] = annotation_path
+            seen["result_id"] = result_id
             return SimpleNamespace(
+                archive=tmp_path / "example.zip",
                 combined_table=tmp_path / "combined.tsv",
                 metadata=tmp_path / "metadata.json",
+                result_id="example-run",
                 targets=(SimpleNamespace(status="succeeded"),),
-                work_directory=tmp_path / "run",
+                directory=tmp_path / "run",
             )
 
     monkeypatch.setattr(GenomeRegistry, "from_environment", lambda: FakeRegistry())
-    monkeypatch.setattr(GuideDesigner, "from_environment", lambda: FakeDesigner())
+    monkeypatch.setattr(GuideWorkflow, "from_environment", lambda: FakeDesigner())
 
     assert main(
         [
@@ -130,10 +142,15 @@ def test_guide_cli_calls_shared_designer_surface(
             "example",
             "--enzyme",
             "cpf1",
+            "--output-name",
+            "example-run",
         ]
     ) == 0
     assert seen["genome_id"] == "example"
     assert seen["targets"] == target
     assert seen["genome"] is genome
+    assert seen["annotation"] is None
+    assert seen["result_id"] == "example-run"
     output = capsys.readouterr().out  # type: ignore[attr-defined]
     assert '"succeeded":1' in output
+    assert '"archive"' in output

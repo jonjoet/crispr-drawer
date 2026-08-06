@@ -9,14 +9,34 @@ from crispr_drawer.errors import InputValidationError
 from crispr_drawer.models import SequenceRecord
 
 
+def gff3_sequence_ids(path: Path, max_bytes: int) -> tuple[str, ...]:
+    """Return feature sequence IDs in first-seen order after basic input checks."""
+
+    _validate_gff3_input(path, max_bytes)
+    sequence_ids: list[str] = []
+    seen: set[str] = set()
+    try:
+        with path.open("r", encoding="utf-8", newline=None) as handle:
+            for line_number, raw_line in enumerate(handle, start=1):
+                line = raw_line.rstrip("\r\n")
+                if not line or line.startswith("#"):
+                    continue
+                columns = line.split("\t")
+                if len(columns) != 9:
+                    raise InputValidationError(f"GFF3 line {line_number} must have 9 columns")
+                sequence_id = columns[0]
+                if sequence_id not in seen:
+                    seen.add(sequence_id)
+                    sequence_ids.append(sequence_id)
+    except UnicodeDecodeError as error:
+        raise InputValidationError("GFF3 input must be UTF-8 text") from error
+    if not sequence_ids:
+        raise InputValidationError("GFF3 contains no feature rows")
+    return tuple(sequence_ids)
+
+
 def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int) -> int:
-    if path.suffix.lower() in {".gb", ".gbk", ".genbank"}:
-        raise InputValidationError("GenBank input is unsupported; supply plain GFF3")
-    if path.is_symlink() or not path.is_file():
-        raise InputValidationError(f"GFF3 input is not a regular file: {path}")
-    if path.stat().st_size > max_bytes:
-        raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
-    _reject_genbank_signature(path)
+    _validate_gff3_input(path, max_bytes)
 
     lengths = {record.id: record.length for record in sequences}
     saw_version = False
@@ -60,6 +80,16 @@ def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: 
     if feature_count == 0:
         raise InputValidationError("GFF3 contains no feature rows")
     return feature_count
+
+
+def _validate_gff3_input(path: Path, max_bytes: int) -> None:
+    if path.suffix.lower() in {".gb", ".gbk", ".genbank"}:
+        raise InputValidationError("GenBank input is unsupported; supply plain GFF3")
+    if path.is_symlink() or not path.is_file():
+        raise InputValidationError(f"GFF3 input is not a regular file: {path}")
+    if path.stat().st_size > max_bytes:
+        raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
+    _reject_genbank_signature(path)
 
 
 def _reject_genbank_signature(path: Path) -> None:

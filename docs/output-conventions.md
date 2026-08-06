@@ -43,3 +43,15 @@ genuine numeric zero remains `0.00`, never `NA`; the associated reason remains i
 warnings/raw evidence. Other stable TSV schemas use an empty value plus a machine-readable reason
 unless their versioned format explicitly declares another token. Ambiguous Homarm alternatives
 remain separate ranked rows.
+
+The M3 `guides.gff3` maps each internal interval to one-based inclusive coordinates, orders features
+by submitted sequence order and interval, uses a stable generated ID, and writes an unavailable
+score as `.`. Its sequence IDs are the accepted target-reference IDs after any governed one-record
+GFF alias. The original ID remains in `run_metadata.json`; the exact submitted FASTA bytes are also
+retained under `inputs/`.
+
+Guide ZIPs contain one `<result-id>.jbrowse/` prefix. Members are regular files in sorted path order,
+use the frozen `1980-01-01T00:00:00` ZIP timestamp, and receive fixed `0644` permissions except the
+Linux resolver at `0755`. The archive is a deterministic transport wrapper over the validated result
+directory: `run_metadata.json` inventories and checksums every payload file except itself and the ZIP,
+whose members are independently checked byte-for-byte before publication.

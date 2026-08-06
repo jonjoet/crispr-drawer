@@ -207,6 +207,15 @@ frozen precision. This completes Milestone 2 acceptance.
 - A Docker integration fixture opens the bundle configuration and verifies guide features against
   the submitted target reference.
 
+Milestone 3 was implemented on 2026-08-05. Guide runs now retain the exact submitted FASTA,
+normalize a separate target reference/FAI, emit stable guide TSV/GFF3 plus warnings and raw evidence,
+and publish only after validating the canonical metadata inventory and deterministic ZIP. Optional
+plain GFF3 bytes remain unchanged; a one-record alias is reconciled before engine execution, while
+multi-record inputs require exact ID-set equality. Portable JBrowse configuration contains only
+relative target-local FASTA/GFF3 locations and no whole-genome or off-target track. Linux resolver
+tests cover hostile relocatable paths, idempotence, and divergent-output refusal, and the real-engine
+Docker fixture verifies every guide feature lies on its submitted target reference.
+
 ## Milestone 4 — complete-donor Homarm
 
 ### Deliverables

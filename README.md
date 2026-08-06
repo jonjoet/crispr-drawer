@@ -11,7 +11,8 @@ Milestone 1 implements uploaded and NCBI-accession genome onboarding, real Bowti
 immutable atomic publication, ready-only registry reads, and staging cleanup. Milestone 2 implements
 the approved legacy scoring runtime, guide-design adapter, real-engine registry closure, deployed
 KIM compatibility regression, and independent Rule Set 2/no-position acceptance. Homarm remains a
-later milestone.
+later milestone. Milestone 3 publishes guide runs atomically as checksum-bound, target-local
+JBrowse-ready directories and deterministic ZIP downloads.
 
 ## Safety and scope
 
@@ -96,7 +97,10 @@ crispr-drawer genome fetch GCF_000005845.2 --genome-id ecoli-k12
 crispr-drawer genome list
 crispr-drawer genome inspect example
 crispr-drawer genome cleanup-staging
-crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1
+crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1 \
+  --output-name example-guides
+crispr-drawer guides design --targets /scratch/target.fa --annotation /scratch/target.gff3 \
+  --genome-id example --enzyme cpf1
 ```
 
 `genome fetch` accepts one exact versioned `GCF_` or `GCA_` assembly accession. It retains the NCBI
@@ -105,8 +109,9 @@ provenance before using the same normalization/publication path as uploads. Ther
 removal command. `genome list` prints a warning to stderr for every non-hidden registry entry it
 cannot validate. Guide design validates the selected genome and its declared artifacts at point of
 use, submits each unique target record sequentially with the exact user-selected PAM, and retains
-raw stdout/stderr, argv, generated engine files, a combined table, and metadata in a unique scratch
-run directory. Durable atomic guide-result publication belongs to Milestone 3. See
+raw stdout/stderr, argv, generated engine files, a combined table, and metadata. A completed run is
+checksum-validated and atomically published under `/results`; the CLI reports both its immutable
+directory and deterministic JBrowse-ready ZIP. See [`docs/guide-results.md`](docs/guide-results.md),
 [`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
 [`docs/output-conventions.md`](docs/output-conventions.md). The deployment-time biological and
