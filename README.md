@@ -65,9 +65,13 @@ docker run --rm crispr-drawer:test mypy src
 Render the deployment configuration and start the UI:
 
 ```bash
+cp .env.example .env
 docker compose config
 docker compose up --build
 ```
+
+Edit the ignored local `.env` to override any values documented in
+[`docs/operations.md`](docs/operations.md); the tracked `.env.example` retains safe defaults.
 
 The published host port defaults to `127.0.0.1:8501`. Setting
 `CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0` is a deliberate deployment decision for a trusted company

@@ -7,9 +7,14 @@ capabilities dropped, no Docker socket, and three distinct writable mounts. Rend
 configuration before starting it:
 
 ```bash
+cp .env.example .env
 docker compose config
 docker compose up --build -d
 ```
+
+The tracked `.env.example` contains every supported production option and its default. Keep local
+deployment changes in `.env`; Git ignores that file so host paths and network choices are not
+committed accidentally.
 
 Compose uses named volumes by default. A deployment may instead place each storage class on an
 explicit host path without editing `compose.yaml`, for example in `.env`:
@@ -27,8 +32,8 @@ edits to the governed Compose file.
 
 ### Changing the port
 
-Compose reads a `.env` file next to `compose.yaml`. To publish the application on loopback port
-`8601`, for example, add:
+Compose reads the copied `.env` file next to `compose.yaml`. To publish the application on loopback
+port `8601`, for example, change:
 
 ```text
 CRISPR_DRAWER_PORT=8601
