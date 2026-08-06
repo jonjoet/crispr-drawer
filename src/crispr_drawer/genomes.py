@@ -25,6 +25,7 @@ from crispr_drawer.gff import validate_gff3
 from crispr_drawer.models import (
     GenomeManifest,
     PreparationInfo,
+    SequenceRecord,
     SourceInfo,
     derive_capability_flags,
     validate_genome_id,
@@ -62,6 +63,18 @@ class VerifiedGuideArtifact:
     path: Path
     bytes: int
     sha256: str
+
+
+@dataclass(frozen=True, slots=True)
+class VerifiedHomarmGenome:
+    """Read-only, point-of-use-verified reference view for Homarm."""
+
+    genome_id: str
+    fasta_path: Path
+    fai_path: Path
+    manifest_sha256: str
+    sequences: tuple[SequenceRecord, ...]
+    reference_artifacts: tuple[VerifiedGuideArtifact, ...]
 
 
 class GenomeRegistry:
@@ -245,6 +258,39 @@ class GenomeRegistry:
             prefix.name,
             sha256_file(root / "manifest.json"),
             artifacts,
+        )
+
+    def resolve_for_homarm(self, genome_id: str) -> VerifiedHomarmGenome:
+        """Verify the exact normalized reference without exposing registry mutation."""
+
+        manifest = self.inspect(genome_id)
+        root = self.storage.genomes / genome_id
+        expected_roles = {
+            "reference/reference.fasta": "normalized_fasta",
+            "reference/reference.fasta.fai": "fasta_index",
+        }
+        declared = {record.path: record for record in manifest.artifacts}
+        for relative, role in expected_roles.items():
+            record = declared.get(relative)
+            if record is None or record.role != role:
+                raise ManifestValidationError(
+                    f"Homarm requires declared {role} artifact: {relative}"
+                )
+        artifacts = tuple(
+            VerifiedGuideArtifact(
+                root / relative,
+                declared[relative].bytes,
+                declared[relative].sha256,
+            )
+            for relative in expected_roles
+        )
+        return VerifiedHomarmGenome(
+            genome_id=manifest.genome_id,
+            fasta_path=artifacts[0].path,
+            fai_path=artifacts[1].path,
+            manifest_sha256=sha256_file(root / "manifest.json"),
+            sequences=manifest.sequences,
+            reference_artifacts=artifacts,
         )
 
     def cleanup_staging(self) -> dict[str, tuple[str, ...]]:

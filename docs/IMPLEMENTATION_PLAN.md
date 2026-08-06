@@ -263,6 +263,18 @@ silently changing thresholds.
   records Homarm biological expectations, observed deviations, and the accept/change decision
   without transferring representative donor data into development.
 
+Milestone 4 was implemented on 2026-08-05. The digest-pinned minimap2 2.30-r1287 adapter aligns one
+normalized complete-donor multi-FASTA per run and retains the complete SAM across primary,
+secondary, supplementary, partial, and unmapped records. The independently implemented interpreter
+publishes every hit, compatible/incompatible terminal combination, status, junction, and
+genome-scale bundle while holding only a checksum-verified read-only reference view. The provisional
+synthetic policy freezes `asm5`, score 40, 100 secondaries at ratio zero, 30-base terminal reach,
+and 10,000-base maximum junction separation. Real-tool fixtures cover 80-base short, long, 2%
+diverged, repeated, circular, large-payload, intended/inverted, isolated, one-sided, and absent
+evidence. `descriptive_query_union_fraction` is excluded from compatibility, status, ranking, and
+operator-facing confidence semantics; representative biological fit remains deliberately deferred
+to the first-real-data VM checklist.
+
 ## Milestone 5 — thin Streamlit application and operations
 
 ### Deliverables

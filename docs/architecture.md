@@ -10,7 +10,8 @@ three process-local domains behind a shared modern Python library:
 The CLI and Streamlit are adapters. They do not contain domain decisions and Streamlit never shells
 out to the CLI. Python 3 never imports the vendored Python-2 modules. The image carries a
 digest-pinned Python 2.7 interpreter and hash-locked binary scoring stack solely for the CHOPCHOP
-subprocess; the modern application remains Python 3.12.
+subprocess; the modern application remains Python 3.12. The Homarm runtime copies minimap2
+2.30-r1287 from a digest-pinned Biocontainers image and rejects a different observed version.
 
 ## Runtime boundary
 
@@ -41,9 +42,10 @@ preparation of one genome ID is outside expected use; exactly one publication ca
 
 Only genome-preparation APIs receive a registry publication capability. Guide design receives an
 immutable `VerifiedGuideGenome` containing only the exact point-of-use-verified Bowtie prefix; it
-does not receive registry mutation methods or trust a stored capability flag. Homarm will receive
-the corresponding validated read-only view. Both workflows must leave every manifest-declared
-checksum unchanged. No online genome removal exists; administrators stop the application before
+does not receive registry mutation methods or trust a stored capability flag. Homarm receives a
+`VerifiedHomarmGenome` containing only the checksum-verified normalized reference and sequence
+inventory. Both workflows must leave every manifest-declared checksum unchanged. No online genome
+removal exists; administrators stop the application before
 destructive removal.
 
 ## Pinned-engine genome artifacts

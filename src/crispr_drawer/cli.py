@@ -12,14 +12,10 @@ from crispr_drawer.errors import CrisprDrawerError
 from crispr_drawer.genomes import GenomeRegistry
 from crispr_drawer.guide_exports import GuideWorkflow
 from crispr_drawer.guides import PROFILES, GuideParameters
+from crispr_drawer.homarm import HomarmWorkflow
 from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_bytes, stable_tsv_bytes
 
 Handler = Callable[[argparse.Namespace], int]
-
-_MILESTONE_BY_COMMAND = {
-    ("homarm", "check"): "Milestone 4",
-}
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
@@ -79,15 +75,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     homarm = domains.add_parser("homarm", help="check complete donor terminal placements")
     homarm_commands = homarm.add_subparsers(dest="command", metavar="COMMAND")
-    homarm_commands.add_parser("check").set_defaults(handler=_pending)
+    check = homarm_commands.add_parser(
+        "check", help="align complete donor records and classify terminal placements"
+    )
+    check.add_argument("--donors", required=True, type=Path)
+    check.add_argument("--genome-id", required=True)
+    check.add_argument("--output-name")
+    check.set_defaults(handler=_homarm_check)
     return parser
-
-
-def _pending(args: argparse.Namespace) -> int:
-    key = (str(args.domain), str(args.command))
-    milestone = _MILESTONE_BY_COMMAND[key]
-    print(f"crispr-drawer {key[0]} {key[1]} is not available until {milestone}", file=sys.stderr)
-    return 2
 
 
 def _genome_add(args: argparse.Namespace) -> int:
@@ -198,6 +193,26 @@ def _guides_design(args: argparse.Namespace) -> int:
         "succeeded": sum(target.status == "succeeded" for target in run.targets),
         "failed": sum(target.status == "failed" for target in run.targets),
         "result_directory": str(run.directory),
+    }
+    sys.stdout.buffer.write(canonical_json_bytes(value))
+    return 0
+
+
+def _homarm_check(args: argparse.Namespace) -> int:
+    genome = GenomeRegistry.from_environment().resolve_for_homarm(str(args.genome_id))
+    run = HomarmWorkflow.from_environment().run(
+        args.donors,
+        genome,
+        result_id=str(args.output_name) if args.output_name is not None else None,
+    )
+    value: JsonValue = {
+        "archive": str(run.archive),
+        "compatible": sum(status.compatible_count > 0 for status in run.evidence.statuses),
+        "metadata": str(run.metadata),
+        "pairs_table": str(run.pairs_table),
+        "result_directory": str(run.directory),
+        "result_id": run.result_id,
+        "total_donors": len(run.evidence.statuses),
     }
     sys.stdout.buffer.write(canonical_json_bytes(value))
     return 0

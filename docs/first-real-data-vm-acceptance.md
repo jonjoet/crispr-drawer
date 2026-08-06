@@ -45,7 +45,8 @@ lengths, known repeats/alternatives, and whether the payload is novel relative t
 Then verify that both donor termini support compatible evidence where expected. A novel unaligned
 payload must not by itself fail a compatible terminal pair. One-sided, reverse-order,
 opposite-strand, cross-contig, repetitive, partial, and absent evidence must remain visible rather
-than being forced into a successful pair.
+than being forced into a successful pair. Confirm that donor-wide aligned fraction neither changes
+the selected alternative nor appears as an operator-facing confidence/verdict field.
 
 ```text
 Expected locus/orientation/junction:

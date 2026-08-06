@@ -86,6 +86,28 @@ artifacts. Stored manifest capability booleans filter UI choices only; they neve
 point-of-use check. A design run has no registry-write capability and the real-engine acceptance
 test asserts that every declared genome checksum is identical afterward.
 
+## Homarm
+
+`homarm check` accepts one complete-donor multi-FASTA and one ready genome ID. Donor record IDs must
+be unique. One frozen minimap2 alignment invocation receives all records so primary, secondary, and
+supplementary evidence remains associated by donor ID. The default 900-second whole-run timeout may
+be changed with `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS`.
+
+The provisional synthetic-fixture policy uses minimap2 `asm5`, retains up to 100 secondary
+alignments at score ratio zero, requires an alignment peak score of 40, treats a hit within 30 bases
+of a donor end as terminal, and rejects a candidate pair whose linear or circular junction
+separation exceeds 10,000 bases. Same-contig, same-strand, donor-order-compatible terminal pairs are
+ranked by terminal reach, junction plausibility, primary/secondary class, mapping quality, and
+stable coordinates. `descriptive_query_union_fraction` is excluded from compatibility, status, and
+ranking; a novel payload absent from the unedited reference must not downgrade a supported pair.
+
+Every mapped hit and every compatible or incompatible terminal combination remains in the output.
+The complete SAM, hit/pair/status tables, GFF3, BEDPE, selected reference and submitted donor
+FASTA/FAI files, frozen policy, metadata, relative JBrowse config, and deterministic ZIP publish
+atomically under `/results/<result-id>`. See [`homarm-results.md`](homarm-results.md). Synthetic
+tests establish implementation behavior, not representative biological fitness; record the first
+real-data decision on the deployment VM checklist.
+
 ## First real data on the deployment VM
 
 Representative donor data is not transferred into development. Use

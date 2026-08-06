@@ -23,3 +23,13 @@ def test_pinned_ncbi_datasets_client_is_in_the_runtime() -> None:
         text=True,
     )
     assert NCBI_DATASETS_VERSION in result.stdout
+
+
+def test_pinned_minimap2_is_in_the_runtime() -> None:
+    result = subprocess.run(
+        [os.environ["MINIMAP2"], "--version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert result.stdout.strip() == "2.30-r1287"

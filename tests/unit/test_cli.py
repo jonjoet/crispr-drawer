@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from crispr_drawer.cli import GenomeRegistry, GuideWorkflow, main
+from crispr_drawer.cli import GenomeRegistry, GuideWorkflow, HomarmWorkflow, main
 from crispr_drawer.genomes import RegistryIssue
 
 
@@ -22,6 +22,14 @@ def test_guide_design_requires_explicit_inputs(capsys: object) -> None:
     assert "--targets" in error
     assert "--genome-id" in error
     assert "--enzyme" in error
+
+
+def test_homarm_check_requires_explicit_inputs(capsys: object) -> None:
+    with pytest.raises(SystemExit):
+        main(["homarm", "check"])
+    error = capsys.readouterr().err  # type: ignore[attr-defined]
+    assert "--donors" in error
+    assert "--genome-id" in error
 
 
 def test_accession_fetch_calls_shared_registry_surface(
@@ -154,3 +162,57 @@ def test_guide_cli_calls_shared_designer_surface(
     output = capsys.readouterr().out  # type: ignore[attr-defined]
     assert '"succeeded":1' in output
     assert '"archive"' in output
+
+
+def test_homarm_cli_calls_shared_workflow_surface(
+    monkeypatch: pytest.MonkeyPatch, capsys: object, tmp_path: Path
+) -> None:
+    donors = tmp_path / "donors.fa"
+    donors.write_text(">one\nACGT\n", encoding="utf-8")
+    seen: dict[str, object] = {}
+    genome = object()
+
+    class FakeRegistry:
+        def resolve_for_homarm(self, genome_id: str) -> object:
+            seen["genome_id"] = genome_id
+            return genome
+
+    class FakeWorkflow:
+        def run(self, path: Path, selected: object, *, result_id: str | None) -> object:
+            seen.update(path=path, selected=selected, result_id=result_id)
+            return SimpleNamespace(
+                archive=tmp_path / "result.zip",
+                metadata=tmp_path / "run_metadata.json",
+                pairs_table=tmp_path / "pairs.tsv",
+                directory=tmp_path / "run",
+                result_id="example-homarm",
+                evidence=SimpleNamespace(statuses=(SimpleNamespace(compatible_count=1),)),
+            )
+
+    monkeypatch.setattr(GenomeRegistry, "from_environment", lambda: FakeRegistry())
+    monkeypatch.setattr(HomarmWorkflow, "from_environment", lambda: FakeWorkflow())
+
+    assert (
+        main(
+            [
+                "homarm",
+                "check",
+                "--donors",
+                str(donors),
+                "--genome-id",
+                "example",
+                "--output-name",
+                "example-homarm",
+            ]
+        )
+        == 0
+    )
+    assert seen == {
+        "genome_id": "example",
+        "path": donors,
+        "selected": genome,
+        "result_id": "example-homarm",
+    }
+    output = capsys.readouterr().out  # type: ignore[attr-defined]
+    assert '"compatible":1' in output
+    assert '"total_donors":1' in output

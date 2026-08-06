@@ -540,7 +540,9 @@ def _localize_config(value: JsonValue) -> JsonValue:
     return localized
 
 
-def _write_compatibility_files(bundle: Path, result_id: str) -> None:
+def _write_compatibility_files(
+    bundle: Path, result_id: str, *, workflow_label: str = "guide-design"
+) -> None:
     shell = r'''#!/usr/bin/env bash
 set -euo pipefail
 shopt -u patsub_replacement 2>/dev/null || true
@@ -624,17 +626,28 @@ if %errorlevel% equ 0 (
 """
     (bundle / "resolve-local.cmd").write_text(command, encoding="utf-8", newline="\n")
     safe_id = html.escape(result_id)
+    if workflow_label == "guide-design":
+        title_label = "guide results"
+        bundle_label = "guide-design"
+        scope_html = """Guides are displayed only on the
+submitted target sequences; no whole-genome back-mapping or off-target feature track is
+included."""
+    elif workflow_label == "Homarm":
+        title_label = "Homarm results"
+        bundle_label = "Homarm"
+        scope_html = """Homarm terminal-hit and compatible-pair evidence is displayed on the
+selected registered genome. Placement ambiguity and incompatible evidence remain in the tables."""
+    else:
+        raise ValueError(f"unsupported bundle workflow label: {workflow_label}")
     readme_html = f'''<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>{safe_id} guide results</title>
+<html lang="en"><head><meta charset="utf-8"><title>{safe_id} {title_label}</title>
 <style>
 body{{font:16px system-ui,sans-serif;max-width:52rem;margin:3rem auto;padding:0 1rem;
 line-height:1.5}}code,pre{{background:#f4f4f4;padding:.15rem .3rem}}
 pre{{padding:1rem;overflow:auto}}
 </style></head>
-<body><h1>{safe_id} guide-design bundle</h1>
-<p>This directory is relocatable. Keep its contents together. Guides are displayed only on the
-submitted target sequences; no whole-genome back-mapping or off-target feature track is
-included.</p>
+<body><h1>{safe_id} {bundle_label} bundle</h1>
+<p>This directory is relocatable. Keep its contents together. {scope_html}</p>
 <h2>JBrowse Desktop 4.3.0</h2>
 <p>Run the resolver in this directory, then open <code>{safe_id}.local.jbrowse</code>:</p>
 <pre>./resolve-local.sh</pre>
@@ -650,7 +663,7 @@ relative.</p>
         readme_html, encoding="utf-8", newline="\n"
     )
     (bundle / "README.txt").write_text(
-        f"{result_id} guide-design bundle\n\n"
+        f"{result_id} {bundle_label} bundle\n\n"
         "JBrowse Desktop 4.3.0: run resolve-local.sh on Linux or "
         "resolve-local.cmd on Windows, then open "
         f"{result_id}.local.jbrowse. The portable config.json is not modified.\n",

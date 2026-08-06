@@ -10,9 +10,10 @@ scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines a
 Milestone 1 implements uploaded and NCBI-accession genome onboarding, real Bowtie index preparation,
 immutable atomic publication, ready-only registry reads, and staging cleanup. Milestone 2 implements
 the approved legacy scoring runtime, guide-design adapter, real-engine registry closure, deployed
-KIM compatibility regression, and independent Rule Set 2/no-position acceptance. Homarm remains a
-later milestone. Milestone 3 publishes guide runs atomically as checksum-bound, target-local
-JBrowse-ready directories and deterministic ZIP downloads.
+KIM compatibility regression, and independent Rule Set 2/no-position acceptance. Milestone 3
+publishes guide runs atomically as checksum-bound, target-local JBrowse-ready directories and
+deterministic ZIP downloads. Milestone 4 implements complete-donor Homarm with pinned minimap2,
+explicit terminal-hit/pair evidence, and genome-scale bundles.
 
 ## Safety and scope
 
@@ -86,6 +87,10 @@ network; version 1 provides no authentication.
 | `CRISPR_DRAWER_MAX_TARGET_BASES` | `400000` | Maximum total target bases per guide run |
 | `CRISPR_DRAWER_MAX_TARGET_INPUT_BYTES` | `2000000` | Maximum target FASTA file bytes |
 | `CRISPR_DRAWER_MAX_TARGET_RECORD_BASES` | `40000` | Maximum bases in one target record |
+| `CRISPR_DRAWER_MAX_DONOR_RECORDS` | `1000` | Maximum complete donor records per Homarm run |
+| `CRISPR_DRAWER_MAX_DONOR_BASES` | `20000000` | Maximum total donor bases per Homarm run |
+| `CRISPR_DRAWER_MAX_DONOR_INPUT_BYTES` | `40000000` | Maximum complete-donor FASTA file bytes |
+| `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Complete multi-FASTA minimap2 alignment timeout |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used by Compose port publishing |
 | `CRISPR_DRAWER_PORT` | `8501` | Published host port |
 
@@ -101,6 +106,8 @@ crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --
   --output-name example-guides
 crispr-drawer guides design --targets /scratch/target.fa --annotation /scratch/target.gff3 \
   --genome-id example --enzyme cpf1
+crispr-drawer homarm check --donors /scratch/donors.fa --genome-id example \
+  --output-name example-homarm
 ```
 
 `genome fetch` accepts one exact versioned `GCF_` or `GCA_` assembly accession. It retains the NCBI
@@ -112,6 +119,7 @@ use, submits each unique target record sequentially with the exact user-selected
 raw stdout/stderr, argv, generated engine files, a combined table, and metadata. A completed run is
 checksum-validated and atomically published under `/results`; the CLI reports both its immutable
 directory and deterministic JBrowse-ready ZIP. See [`docs/guide-results.md`](docs/guide-results.md),
+[`docs/homarm-results.md`](docs/homarm-results.md),
 [`docs/genome-registry.md`](docs/genome-registry.md),
 [`docs/operations.md`](docs/operations.md), [`docs/architecture.md`](docs/architecture.md), and
 [`docs/output-conventions.md`](docs/output-conventions.md). The deployment-time biological and

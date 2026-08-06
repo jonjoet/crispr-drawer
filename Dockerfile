@@ -19,6 +19,8 @@ RUN cp /opt/chopchop/chopchop.py /opt/chopchop/chopchop.runtime.py \
         /opt/chopchop/LOCAL_PATCHES/0001-scoring.patch \
     && python -c "import keras, sklearn, theano; print(keras.__version__, sklearn.__version__, theano.__version__)"
 
+FROM quay.io/biocontainers/minimap2@sha256:fdc9ef8bfbd31bab59a61b2e90dd226647deed971556175a4cd004f0bcdc7608 AS minimap2-runtime
+
 FROM python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7 AS python3-runtime
 
 ARG VCS_REF=unknown
@@ -35,6 +37,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CRISPR_DRAWER_RESULTS=/results \
     CHOPCHOP_HOME=/opt/chopchop \
     CHOPCHOP_PYTHON=/usr/local/bin/python2.7 \
+    MINIMAP2=/usr/local/bin/minimap2 \
     NCBI_DATASETS=/usr/local/bin/datasets \
     CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS=900 \
     KERAS_BACKEND=theano \
@@ -69,8 +72,10 @@ COPY --from=chopchop-runtime /usr/local/lib/python2.7/ /usr/local/lib/python2.7/
 COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1 /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1
 COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libssl.so.1.1 /usr/lib/x86_64-linux-gnu/libssl.so.1.1
 COPY --from=chopchop-runtime /opt/chopchop/ /opt/chopchop/
+COPY --from=minimap2-runtime /usr/local/bin/minimap2 /usr/local/bin/minimap2
 
 RUN ldconfig \
+    && test "$(minimap2 --version)" = "2.30-r1287" \
     && python2.7 -c "import keras, sklearn, theano; print(keras.__version__, sklearn.__version__, theano.__version__)" \
     && python3 -m pip install --no-deps .
 
