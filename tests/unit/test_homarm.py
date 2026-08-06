@@ -220,15 +220,24 @@ def test_workflow_publishes_complete_deterministic_bundle(tmp_path: Path) -> Non
     donors.write_text(">novel payload\n" + "A" * 1_000 + "\n", encoding="utf-8")
     aligner = FakeAligner()
     workflow = HomarmWorkflow(tmp_path / "scratch", tmp_path / "results", aligner)
+    progress: list[str] = []
 
     run = workflow.run(
         donors,
         _genome(tmp_path),
         result_id="homarm-example",
         created_at="2026-08-05T12:00:00Z",
+        progress=progress.append,
     )
 
     assert len(aligner.calls) == 1
+    assert progress == [
+        "validating complete-donor input",
+        "running pinned minimap2",
+        "classifying terminal evidence and ambiguity",
+        "validating and publishing completed result",
+        "completed",
+    ]
     assert run.evidence.statuses[0].status == "unique_compatible_pair"
     validate_homarm_result_tree(run.directory)
     metadata = json.loads(run.metadata.read_text(encoding="utf-8"))

@@ -13,7 +13,8 @@ the approved legacy scoring runtime, guide-design adapter, real-engine registry 
 KIM compatibility regression, and independent Rule Set 2/no-position acceptance. Milestone 3
 publishes guide runs atomically as checksum-bound, target-local JBrowse-ready directories and
 deterministic ZIP downloads. Milestone 4 implements complete-donor Homarm with pinned minimap2,
-explicit terminal-hit/pair evidence, and genome-scale bundles.
+explicit terminal-hit/pair evidence, and genome-scale bundles. Milestone 5 adds the thin Streamlit
+pages, completed-result downloads, browser acceptance, and the production Compose access model.
 
 ## Safety and scope
 
@@ -70,7 +71,10 @@ docker compose up --build
 
 The published host port defaults to `127.0.0.1:8501`. Setting
 `CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0` is a deliberate deployment decision for a trusted company
-network; version 1 provides no authentication.
+network; version 1 provides no authentication. Streamlit listens on the container interface so
+Docker port forwarding works, while the rendered Compose host mapping is the exposure boundary.
+See [`docs/operations.md`](docs/operations.md) for host-path mounts, the Windows tunnel/browser
+launcher, and direct-network instructions.
 
 ## Configuration
 
@@ -93,6 +97,9 @@ network; version 1 provides no authentication.
 | `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Complete multi-FASTA minimap2 alignment timeout |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used by Compose port publishing |
 | `CRISPR_DRAWER_PORT` | `8501` | Published host port |
+| `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Compose named volume or deployment host path mounted at `/scratch` |
+| `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Compose named volume or deployment host path mounted at `/genomes` |
+| `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Compose named volume or deployment host path mounted at `/results` |
 
 The unified upload-side CLI is available inside the container:
 

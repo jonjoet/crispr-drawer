@@ -157,7 +157,15 @@ def test_multi_target_failure_is_isolated_and_raw_evidence_retained(tmp_path: Pa
         encoding="utf-8",
     )
 
-    result = designer.design(target, _genome(tmp_path), GuideParameters.defaults("cpf1"))
+    progress: list[tuple[int, int, str, str]] = []
+    result = designer.design(
+        target,
+        _genome(tmp_path),
+        GuideParameters.defaults("cpf1"),
+        progress=lambda done, total, target_id, status: progress.append(
+            (done, total, target_id, status)
+        ),
+    )
 
     assert [item.status for item in result.targets] == ["succeeded", "failed"]
     assert len(result.rows) == 1
@@ -165,6 +173,12 @@ def test_multi_target_failure_is_isolated_and_raw_evidence_retained(tmp_path: Pa
     assert "accepts only A/C/G/T/N" in result.targets[1].error
     assert (result.targets[0].raw_directory / "stdout.tsv").is_file()
     assert (result.targets[1].raw_directory / "failure.txt").is_file()
+    assert progress == [
+        (0, 2, "target-one", "running"),
+        (1, 2, "target-one", "succeeded"),
+        (1, 2, "target-two", "running"),
+        (2, 2, "target-two", "failed"),
+    ]
 
 
 def test_design_rechecks_resolved_bowtie_checksums_immediately_before_use(

@@ -17,3 +17,13 @@ docker run --rm "${image_name}" ruff check src tests streamlit_app
 docker run --rm "${image_name}" mypy src
 docker run --rm "${image_name}" crispr-drawer --help
 docker compose config --quiet
+docker compose config --format json \
+    | docker run --rm -i --entrypoint python3 "${image_name}" \
+        tests/container/compose_contract.py 127.0.0.1 volume
+CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0 \
+CRISPR_DRAWER_SCRATCH_MOUNT=/srv/crispr-drawer/scratch \
+CRISPR_DRAWER_GENOMES_MOUNT=/srv/crispr-drawer/genomes \
+CRISPR_DRAWER_RESULTS_MOUNT=/srv/crispr-drawer/results \
+    docker compose config --format json \
+    | docker run --rm -i --entrypoint python3 "${image_name}" \
+        tests/container/compose_contract.py 0.0.0.0 bind

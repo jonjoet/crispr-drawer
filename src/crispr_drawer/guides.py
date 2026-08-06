@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -224,6 +224,9 @@ class GuideRun:
     metadata: Path
 
 
+GuideProgress = Callable[[int, int, str, str], None]
+
+
 class CommandRunner(Protocol):
     def run(
         self,
@@ -336,6 +339,7 @@ class GuideDesigner:
         targets_path: Path,
         genome: VerifiedGuideGenome,
         parameters: GuideParameters,
+        progress: GuideProgress | None = None,
     ) -> GuideRun:
         parameters.validate()
         self.limits.validate()
@@ -345,10 +349,15 @@ class GuideDesigner:
         work = Path(tempfile.mkdtemp(prefix="guide-run-", dir=self.scratch_root))
         try:
             shutil.copyfile(targets_path, work / "submitted-targets.fasta")
-            target_results = tuple(
-                self._design_target(work, index, target, genome, parameters)
-                for index, target in enumerate(targets, start=1)
-            )
+            target_results_list: list[TargetGuideResult] = []
+            for index, target in enumerate(targets, start=1):
+                if progress is not None:
+                    progress(index - 1, len(targets), target.id, "running")
+                result = self._design_target(work, index, target, genome, parameters)
+                target_results_list.append(result)
+                if progress is not None:
+                    progress(index, len(targets), target.id, result.status)
+            target_results = tuple(target_results_list)
             rows = tuple(row for result in target_results for row in result.rows)
             combined_table = work / "combined-guides.tsv"
             combined_table.write_bytes(_combined_table_bytes(rows, parameters.score_label))

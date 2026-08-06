@@ -12,6 +12,8 @@ services:
     read_only: true
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     ports:
       - "${CRISPR_DRAWER_BIND_ADDRESS:-127.0.0.1}:${CRISPR_DRAWER_PORT:-8501}:8501"
     environment:
@@ -19,9 +21,9 @@ services:
       CRISPR_DRAWER_GENOMES: /genomes
       CRISPR_DRAWER_RESULTS: /results
     volumes:
-      - scratch:/scratch
-      - genomes:/genomes
-      - results:/results
+      - ${CRISPR_DRAWER_SCRATCH_MOUNT:-scratch}:/scratch
+      - ${CRISPR_DRAWER_GENOMES_MOUNT:-genomes}:/genomes
+      - ${CRISPR_DRAWER_RESULTS_MOUNT:-results}:/results
     tmpfs:
       - /tmp:size=64m,uid=10001,gid=10001,mode=1770
       - /home/crispr:size=16m,uid=10001,gid=10001,mode=0700

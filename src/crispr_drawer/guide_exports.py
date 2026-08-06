@@ -27,6 +27,7 @@ from crispr_drawer.gff import gff3_sequence_ids, validate_gff3
 from crispr_drawer.guides import (
     GuideDesigner,
     GuideParameters,
+    GuideProgress,
     GuideRow,
     GuideRun,
     TargetGuideResult,
@@ -79,6 +80,7 @@ class GuideWorkflow:
         annotation_path: Path | None = None,
         result_id: str | None = None,
         created_at: str | None = None,
+        progress: GuideProgress | None = None,
     ) -> PublishedGuideRun:
         """Design guides, construct a complete bundle, and publish it atomically."""
 
@@ -101,7 +103,9 @@ class GuideWorkflow:
         try:
             prepared_targets = assembly / "prepared-targets.fasta"
             sequence_records = _write_target_reference(prepared_targets, records)
-            engine_run = self.designer.design(prepared_targets, genome, parameters)
+            engine_run = self.designer.design(
+                prepared_targets, genome, parameters, progress=progress
+            )
             bundle = assembly / "bundle"
             _build_bundle(
                 bundle=bundle,

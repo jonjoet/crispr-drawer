@@ -10,7 +10,7 @@ import subprocess
 import tempfile
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -380,6 +380,9 @@ class HomarmEvidence:
     statuses: tuple[DonorStatus, ...]
 
 
+HomarmProgress = Callable[[str], None]
+
+
 @dataclass(frozen=True, slots=True)
 class PublishedHomarmRun:
     result_id: str
@@ -423,6 +426,7 @@ class HomarmWorkflow:
         *,
         result_id: str | None = None,
         created_at: str | None = None,
+        progress: HomarmProgress | None = None,
     ) -> PublishedHomarmRun:
         self.limits.validate()
         self.policy.validate()
@@ -433,6 +437,8 @@ class HomarmWorkflow:
         self.scratch_root.mkdir(parents=True, exist_ok=True)
         assembly = Path(tempfile.mkdtemp(prefix="homarm-", dir=self.scratch_root))
         try:
+            if progress is not None:
+                progress("validating complete-donor input")
             submitted = assembly / "submitted-donors.fasta"
             _snapshot_input(donors_path, submitted, self.limits.max_input_bytes)
             normalized = assembly / "donors.fasta"
@@ -448,6 +454,8 @@ class HomarmWorkflow:
             write_fai(normalized, assembly / "donors.fasta.fai", donors)
             sam_path = assembly / "alignments.sam"
             stderr_path = assembly / "minimap2.stderr"
+            if progress is not None:
+                progress("running pinned minimap2")
             version = self.aligner.version()
             if version != MINIMAP2_VERSION:
                 raise ToolExecutionError(
@@ -457,6 +465,8 @@ class HomarmWorkflow:
             execution = self.aligner.align(
                 genome.fasta_path, normalized, sam_path, stderr_path, self.policy
             )
+            if progress is not None:
+                progress("classifying terminal evidence and ambiguity")
             evidence = interpret_sam(sam_path, donors, genome.sequences, self.policy)
             bundle = assembly / "bundle"
             _build_bundle(
@@ -475,9 +485,13 @@ class HomarmWorkflow:
                 policy=self.policy,
                 minimap2_version=version,
             )
+            if progress is not None:
+                progress("validating and publishing completed result")
             published = publish_tree(
                 bundle, self.results_root, stable_id, validate_homarm_result_tree
             )
+            if progress is not None:
+                progress("completed")
             return PublishedHomarmRun(
                 stable_id,
                 published,

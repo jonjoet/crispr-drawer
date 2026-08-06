@@ -303,6 +303,18 @@ to the first-real-data VM checklist.
 - Container security smoke proves non-root execution, writable mounts only where intended, no
   Docker socket, and loopback/network Compose rendering.
 
+Milestone 5 was implemented on 2026-08-05. The multipage Streamlit client calls the registry,
+guide, and Homarm library surfaces directly; upload widgets immediately snapshot bytes into unique
+disposable scratch directories, while session state retains only form and upload-reference UX.
+Guide profile changes and Reset apply only governed enzyme defaults, completed outputs remain
+filesystem-derived downloads, and Homarm presents all statuses and alternatives without adding a
+confidence field or allowing descriptive coverage to determine a verdict. The production Compose
+service runs as UID/GID 10001 on a read-only root with all capabilities dropped, three configurable
+writable mounts, loopback host publication by default, and an explicit trusted-network override.
+Chromium fixtures exercise the real renderers and publication validators across ready-only genome
+selection, guide partial success, ambiguity, progress, reruns, disconnect limitations, and ZIP
+downloads; separate probes cover production navigation, Compose rendering, and runtime security.
+
 ## Milestone 6 — release acceptance and handoff
 
 ### Deliverables

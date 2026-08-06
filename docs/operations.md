@@ -1,5 +1,59 @@
 # Operations
 
+## Production Compose and browser access
+
+The production configuration is one non-root service with a read-only root filesystem, all Linux
+capabilities dropped, no Docker socket, and three distinct writable mounts. Render the exact
+configuration before starting it:
+
+```bash
+docker compose config
+docker compose up --build -d
+```
+
+Compose uses named volumes by default. A deployment may instead place each storage class on an
+explicit host path without editing `compose.yaml`, for example in `.env`:
+
+```text
+CRISPR_DRAWER_SCRATCH_MOUNT=/fast/crispr-drawer/scratch
+CRISPR_DRAWER_GENOMES_MOUNT=/durable/crispr-drawer/genomes
+CRISPR_DRAWER_RESULTS_MOUNT=/durable/crispr-drawer/results
+```
+
+The three resolved paths must be distinct. Scratch is disposable; genomes and results are durable
+and require backups. Ensure UID/GID `10001:10001` can write the selected paths before starting the
+service. Deployment-specific paths and published ports belong in the environment, never as local
+edits to the governed Compose file.
+
+The default rendered host mapping is `127.0.0.1:8501`, so the UI is not reachable directly from
+another machine. Streamlit listens on the container network interface because Docker forwarding
+requires it; the loopback-only host publication is the effective access boundary. On Windows,
+copy [`connect-crispr-drawer.bat`](../scripts/connect-crispr-drawer.bat) and run:
+
+```bat
+connect-crispr-drawer.bat user@crispr-vm
+```
+
+Optional arguments are SSH port, local browser port, and remote application port. The launcher
+opens a separate OpenSSH tunnel window, waits for the local port, and then opens the browser. Keep
+the tunnel window open while using the application. The maintained usage example is:
+
+```bat
+connect-crispr-drawer.bat user@crispr-vm 22 8501 8501
+```
+
+For deliberate direct access on a trusted company network, set
+`CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0`, render the configuration again, start it, and browse to the
+deployment host and configured port, such as `http://crispr-vm:8501`. Apply the deployment
+firewall/network policy first. Version 1 has no authentication, so do not use the network override
+on an untrusted or publicly reachable interface.
+
+UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
+to a unique scratch directory, and completed runs publish atomically to the durable volumes.
+Disconnecting the browser can interrupt active work; there is no queue, recovery spool, or resume
+operation, so retry starts a fresh run. A completed result does not depend on session state and
+remains downloadable from the Completed results page after a rerun or later browser session.
+
 ## Storage
 
 Back up the durable genome and result volumes. Scratch is intentionally disposable. Published
