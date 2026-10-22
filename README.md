@@ -36,6 +36,8 @@ src/crispr_drawer/        modern shared library and CLI
 streamlit_app/            thin Streamlit entrypoint and pages
 vendor/chopchop/          selected files from a pinned upstream revision and provenance metadata
 tests/                    unit and container contract tests
+utils/                    standalone helpers, e.g. sample_gene_fasta.py (random gene
+                          targets from a genome FASTA + GFF3, for test inputs)
 docs/                     architecture, formats, operations, and provenance
 Dockerfile                reproducible non-root application/test image
 compose.yaml              one application service and three storage volumes
