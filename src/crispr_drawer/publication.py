@@ -4,15 +4,20 @@ from __future__ import annotations
 
 import os
 import shutil
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
 
-from crispr_drawer.errors import PublicationError
+from crispr_drawer.errors import CrisprDrawerError, PublicationError
 from crispr_drawer.models import validate_genome_id
 
 TreeValidator = Callable[[Path], None]
 _PRESERVE_METADATA_ENV = "CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA"
+# Some SMB/CIFS clients briefly return zero-filled bytes for freshly written files,
+# so a failed staging validation is retried before the publication is rejected.
+_VALIDATION_RETRY_DELAYS_SECONDS: tuple[float, ...] = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0)
+_sleep = time.sleep
 
 
 def publish_tree(
@@ -42,7 +47,7 @@ def publish_tree(
             shutil.copytree(source, staging_path, copy_function=shutil.copy2)
         else:
             _copy_tree_without_metadata(source, staging_path)
-        validator(staging_path)
+        _validate_with_retries(validator, staging_path)
         if final_path.exists() or final_path.is_symlink():
             raise PublicationError(f"destination appeared during publication: {final_name}")
         try:
@@ -73,6 +78,17 @@ def cleanup_staging(destination_root: Path) -> tuple[str, ...]:
             shutil.rmtree(path)
         removed.append(path.name)
     return tuple(removed)
+
+
+def _validate_with_retries(validator: TreeValidator, staging_path: Path) -> None:
+    for delay in _VALIDATION_RETRY_DELAYS_SECONDS:
+        try:
+            validator(staging_path)
+        except (CrisprDrawerError, OSError):
+            _sleep(delay)
+        else:
+            return
+    validator(staging_path)
 
 
 def _validate_source_tree(root: Path) -> None:

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 import crispr_drawer.publication as publication
-from crispr_drawer.errors import PublicationError
+from crispr_drawer.errors import ManifestValidationError, PublicationError
 from crispr_drawer.publication import cleanup_staging, publish_tree
 
 
@@ -14,6 +14,53 @@ def _source(tmp_path: Path, name: str = "source") -> Path:
     source.mkdir()
     (source / "manifest.json").write_text("{}\n", encoding="utf-8")
     return source
+
+
+@pytest.fixture(autouse=True)
+def recorded_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    sleeps: list[float] = []
+    monkeypatch.setattr(publication, "_sleep", sleeps.append)
+    return sleeps
+
+
+def test_publish_tree_retries_transiently_unreadable_staging(
+    tmp_path: Path, recorded_sleeps: list[float]
+) -> None:
+    source = _source(tmp_path)
+    destination = tmp_path / "results"
+    attempts: list[Path] = []
+
+    def eventually_consistent(path: Path) -> None:
+        attempts.append(path)
+        if len(attempts) < 3:
+            raise ManifestValidationError("artifact mismatch: manifest.json")
+
+    result = publish_tree(source, destination, "result-1", eventually_consistent)
+
+    assert result == destination / "result-1"
+    assert len(attempts) == 3
+    assert recorded_sleeps == list(publication._VALIDATION_RETRY_DELAYS_SECONDS[:2])
+    assert list((destination / ".staging").iterdir()) == []
+
+
+def test_publish_tree_rejects_staging_that_never_validates(
+    tmp_path: Path, recorded_sleeps: list[float]
+) -> None:
+    source = _source(tmp_path)
+    destination = tmp_path / "results"
+    attempts: list[Path] = []
+
+    def always_corrupt(path: Path) -> None:
+        attempts.append(path)
+        raise ManifestValidationError("artifact mismatch: manifest.json")
+
+    with pytest.raises(ManifestValidationError, match="artifact mismatch"):
+        publish_tree(source, destination, "result-1", always_corrupt)
+
+    assert len(attempts) == len(publication._VALIDATION_RETRY_DELAYS_SECONDS) + 1
+    assert recorded_sleeps == list(publication._VALIDATION_RETRY_DELAYS_SECONDS)
+    assert not (destination / "result-1").exists()
+    assert list((destination / ".staging").iterdir()) == []
 
 
 def test_publish_tree_copies_verifies_and_renames(tmp_path: Path) -> None:

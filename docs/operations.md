@@ -150,6 +150,11 @@ validated against its checksummed manifest before the same-share staging directo
 renamed into place. The setting applies to both genome and completed-result publication. Scratch
 can remain on fast local storage while `/genomes` and `/results` use SMB-backed bind mounts.
 
+Some SMB/CIFS clients briefly read freshly written files back as zero-filled bytes of the correct
+length. Publication therefore retries a failed staging validation with increasing delays (about 30
+seconds in total) before rejecting the copy. The full validation runs on every attempt, so a copy
+that is genuinely corrupt is still rejected and never becomes selectable.
+
 UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
 to a unique scratch directory, and completed runs publish atomically to the durable volumes.
 Disconnecting the browser can interrupt active work; there is no queue, recovery spool, or resume
