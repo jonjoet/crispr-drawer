@@ -49,11 +49,26 @@ picker. **Do not treat the detail questions below as settled; they are for the p
 
 ### 3a. Overlapping guides are stacked, genome-browser style
 
-The user asked for overlapping guides to be stacked the way a genome browser stacks reads or
-features. This is what the brief already calls "rectangles packed into lanes, separated by
-strand" — standard greedy interval row-packing, one row per guide that cannot share a row with
-an earlier one. Measured worst case in real data is **7 guides over one base** (6.3 kb target,
-TTTN), so lane counts stay small. Confirmed as the intended rendering.
+The user asked whether overlapping guides can be stacked the way a genome browser stacks reads
+or features. Confirmed as the intended rendering.
+
+Assessment from the outgoing coordinator:
+
+- This is what the brief already calls "rectangles packed into lanes, separated by strand".
+  The standard approach applies directly: greedy interval row-packing, walking guides in start
+  order and putting each one in the first row whose last guide ends before it starts, with the
+  two strands packed as separate groups.
+- It is cheap at this scale. Measured worst case on real data is **7 guides over a single
+  base** (the 6.3 kb target at TTTN), so about 7 rows per strand bounds the layout. Packing is
+  a one-pass computation per target and can be done in Python when a target is loaded, then
+  sent to the chart once — which is also what the brief's "do not resend the whole chart on
+  each click" rule requires.
+- **Stacking alone does not make every guide clickable.** TTTT PAMs produce chains of guides
+  offset by 1 bp in poly-T stretches (33 such chains in the TTTN run; the largest is 4
+  minus-strand guides starting at target-local 5731–5734 in `CGL_RS03670`, or 5 counting an
+  adjacent TTTG guide). Stacked, these are near-identical bars one pixel apart at low zoom.
+  Separating them by eye needs zoom; selecting a specific one of them is a job for box-select
+  plus the linked table, not for clicking the track. Worth an explicit acceptance case.
 
 ### 3b. Picking: a pre-specified number of guides
 
@@ -75,14 +90,10 @@ Two export families, both flexible:
 The operator must be able to submit the construct they want guides inserted into, so the
 construct is an input, not a hard-coded cassette.
 
-**Starting point the user named:** "the guide assembler I think I have in jt-dockerfiles".
-No tool by that name exists there. The closest, and almost certainly what was meant, is
-`~/qbk-code/jt-dockerfiles/Standalone_HTML/dna_spec/` — a WIP standalone-HTML prototype that
-loads a FASTA parts library, builds named constructs from ordered slots with per-slot
-reverse-complement, imports construct definitions from a spreadsheet, and exports FASTA, CSV
-and GFF (`dna_spec.html` v1, `dna_spec_v2.html` v2 drag-and-drop, plus `README.md`). It is
-**generic parts assembly, not CRISPR-specific** — no spacer/scaffold/overhang or enzyme logic.
-Treat it as a model for the slot-and-parts input shape, not as code to lift.
+**Pending input:** the user has an existing standalone-HTML construct-assembly prototype of
+their own that should serve as the starting point for the construct input, and will identify
+which one it is. **Wait for it before designing the construct-input shape**, and ask if it has
+not arrived by the time C6 is planned.
 
 Also related, for context rather than reuse:
 `~/qbk-code/jt-dockerfiles/Webservers/ccccui/` — the older Streamlit CHOPCHOP Cpf1 frontend for
@@ -92,14 +103,30 @@ file.
 This widens C6 well beyond "selected rows of `guides.tsv` in original file order". C6 and the
 brief's "Open questions" entry on export formats both need rewriting.
 
-### 3d. Still owed to the user
+### 3d. Automated guide selection — raised, not decided
 
-The user asked whether there are ideas for **automated guide selection** (pre-picking rather
-than manual clicking). No answer has been given yet and nothing is decided. Raise it before
-planning C4/C6. Candidate ideas only: top-N by score per target, a minimum spacing constraint
-so picks are not clustered, position-in-CDS preference, off-target mismatch thresholds, strand
-balance, and homopolymer/GC filters — with auto-selection as a starting point the operator then
-adjusts by hand.
+The user asked whether there are ideas for **automated guide selection** rather than purely
+manual clicking. Nothing is decided; this needs the user's ruling before C4/C6 are planned.
+
+Candidate criteria from the outgoing coordinator, none of them endorsed yet:
+
+- **Top-N by score per target**, which pairs naturally with the pre-specified number in 3b and
+  is the obvious default.
+- **A minimum spacing constraint**, so the N picks are not all drawn from one cluster. The
+  1-bp-offset TTTT chains in 3a are the reason this matters: an unconstrained top-N can return
+  several near-identical guides from one poly-T stretch.
+- **Position within the CDS**, for example preferring the 5' portion for knockouts.
+- **An off-target mismatch threshold**, using the mismatch columns the bundle already carries.
+- **Strand balance**, where the biology calls for it.
+- **Homopolymer and extreme-GC filters** on the spacer.
+
+The shape worth proposing is **auto-select as a starting point the operator then adjusts by
+hand**, not a one-shot answer: it fits the manual picker already being built, and it keeps the
+operator responsible for the final set. Two constraints follow from the brief and from Phase 0.
+First, **the selection logic belongs in the library, not in UI code** (D-series rule: NiceGUI
+pages are thin adapters), so it is testable and reachable from the CLI. Second, **C5 holds** —
+these are model scores, not calibrated editing probabilities, and `NA` is distinct from zero,
+so any ranking must define how unavailable scores are treated rather than coercing them to 0.
 
 ## 4. Phase 0 evidence — exact paths
 
@@ -148,6 +175,8 @@ artifacts unless its `RUN.txt` matches the tree you are reasoning about.
   TTTT 135.
 - **The PAM sets nest.** Every TTTM guide appears in TTTV and every TTTV guide in TTTN, same
   target, strand, interval and sequence, with identical published scores and mismatch counts.
+- **TTTT PAMs create 1-bp-offset chains** in poly-T stretches: 33 chains at TTTN, largest 4–5
+  guides. See 3a for why this matters to the track and to acceptance.
 - **C1: `rank` is unique within every non-empty target** in all three runs — the brief's
   precondition for `<target_id>/<rank>` holds on real data.
 - **C1 caveat: rank is not stable across runs.** 133 of 147 TTTM guides have a different rank
@@ -174,7 +203,14 @@ list them with `list_agents` filtered on `cwd=/home/qbk/qbk-code/crispr-drawer`.
 |---|---|---|---|
 | `10d6c72c-7d4f-4190-b5d3-0101a332f162` | codex/gpt-6.1-sol, high, fast tier | idle | did all Phase 0 work; holds that context |
 | `72e81c58-8387-4a4d-98c7-1fdb3a96a418` | claude/claude-opus-5 (was 5.5) | running | the outgoing coordinator session |
+| `a57559d9-5044-4066-ae93-9ac662905f00` | claude/claude-opus-5-5, high | idle | asked whether the original Cpf1 paper specified TTN; **blocked by an Opus 5.5 `[bio]` safeguard, never answered** |
+| `dc4029de-45e8-4826-919f-2e5275fb16fa` | claude/claude-opus-5-5, high | idle | investigated the agentic backup; found that the HDD backup does include `tmp` (correcting the SSD-only claim) |
+| `d3e8e4e5-b359-4bfd-8892-7af7140db910` | claude/claude-opus-5-5, high | closed | earlier turn of the same backup investigation |
 | `2bcfb140-16c9-46fa-aa5d-15ab4caad3f8` | codex/gpt-6.1-sol, xhigh | archived | reviewed `BRIEF.md` on 2026-10-19 |
+
+The three Opus 5.5 agents are side chats off the coordinator session, but they are **not**
+empty — `dc4029de` produced a real correction, and `a57559d9` holds an unanswered C3-relevant
+question. Read them before assuming a topic is fresh.
 
 `10d6c72` is the one worth keeping: it still has the genome, accessions, gene list, bundle
 layout and measurement scripts in context, and it has been reliable — its reported numbers
