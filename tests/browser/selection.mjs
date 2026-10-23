@@ -26,7 +26,11 @@ async function inspect(name) {
     }
     return {selected:selected.map(g=>g.guide_id),visible,rendered,zoom:option.dataZoom[0]};
   });
-  const tray=await page.locator('button').evaluateAll(buttons=>buttons.map(b=>b.textContent).filter(t=>t.startsWith('Remove ')&&t.includes('/')).map(t=>t.slice(7)));
+  await page.getByRole('tab',{name:'Review & export',exact:true}).click();
+  await page.getByText('Selection tray · all targets',{exact:true}).waitFor();
+  const tray=await page.getByRole('button').evaluateAll(buttons=>buttons.map(b=>b.textContent).filter(t=>t.startsWith('Remove ')&&t.includes('/')).map(t=>t.slice(7)));
+  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
+  await page.locator('.picker-grid').waitFor({state:'attached'});
   const inputs=await page.locator('.picker-grid .ag-cell[col-id="selected"] input[type=checkbox]').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().height).map(n=>({id:n.closest('.ag-row').getAttribute('row-id'),checked:n.checked})));
   const item={name,ids:draft.ids,rows,track,tray,inputs};report.checks.push(item);
   assert.deepEqual(sorted(rows),sorted(draft.ids),name+': grid model');

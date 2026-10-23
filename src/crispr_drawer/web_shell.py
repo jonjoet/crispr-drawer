@@ -44,7 +44,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 """
 
 
-def shell(active: str, title: str, caption: str = "") -> None:
+def shell(active: str, title: str, caption: str = "", *, picker_only: bool = False) -> None:
     ui.colors(primary="#C7362F")
     ui.add_css(CSS)
     with (
@@ -53,8 +53,11 @@ def shell(active: str, title: str, caption: str = "") -> None:
         .classes("app-sidebar") as drawer
     ):
         ui.label("The CRISPR Drawer").classes("text-xl font-bold mb-5")
-        for label, route in PAGES:
-            ui.link(label, route).props("aria-current=page" if route == active else "")
+        pages = (("Guide Picker", "/"),) if picker_only else PAGES
+        for label, route in pages:
+            ui.link(label, route).props(
+                "aria-current=page" if route == active or picker_only else ""
+            )
 
     def toggle() -> None:
         drawer.toggle()

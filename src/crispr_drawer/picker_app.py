@@ -81,12 +81,13 @@ class PickerPage:
         self.command_buttons: list[ui.button] = []
         self.scaffold_controls: list[ui.checkbox | ui.button] = []
 
-    def build(self) -> None:
+    def build(self, *, picker_only: bool = False) -> None:
         self.client = ui.context.client
         shell(
             "/picker",
             "Guide picker",
             "Save selections for durability. Unsaved drafts stay in this tab for up to 24 hours.",
+            picker_only=picker_only,
         )
         self.status = ui.label("Ready").props("role=status aria-live=polite").mark("status")
         self.source_summary = ui.label("No result open").mark("source-summary")
@@ -482,7 +483,7 @@ class PickerPage:
                         if target.target_id == self.controller.active_target
                         else ""
                     )
-                ).tooltip(target.target_id)
+                ).props("title=" + json.dumps(target.target_id))
                 if target.original_fasta_id != target.target_id:
                     ui.label("FASTA ID: " + target.original_fasta_id)
 
@@ -936,7 +937,7 @@ async def render_picker(result: str | None = None) -> None:
 
     client.on_connect(reconnect_page)
     client.content.clear()
-    page.build()
+    page.build(picker_only=client.page.path == "/")
     try:
         restored = await controller.restore()
         if controller.owns_tab():
@@ -949,10 +950,6 @@ async def render_picker(result: str | None = None) -> None:
         page.message(f"Draft preserved; editing blocked: {error}. Reopen or discard it.")
     if result is not None and controller.owns_tab():
         await page.perform("Open linked result", lambda: page.open_link(result))
-
-
-async def _picker_index() -> None:
-    await render_picker()
 
 
 def register_picker_route(path: str = "/") -> None:

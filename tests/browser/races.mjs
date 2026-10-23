@@ -51,6 +51,7 @@ try {
 
   // Pause an old page load, reload that tab, and pick on its new controller.
   fs.writeFileSync(`${controls}/load-request`,'pause');
+  await select(page,'Shared saved record',(await state(page)).selection_id.slice(0,8));
   await page.getByRole('button',{name:'Reopen record',exact:true}).click();
   // Pick the current named record first if the chooser has no value after Save as new.
   await page.waitForTimeout(100);
@@ -75,6 +76,7 @@ try {
   await page.getByRole('button',{name:'Save as new',exact:true}).click();
   await page.getByText('Saved as a new shared record',{exact:true}).waitFor();
   fs.writeFileSync(`${controls}/export-request`,'pause');
+  await page.getByRole('tab',{name:'Review & export',exact:true}).click();
   await page.getByRole('button',{name:'Download selected table ZIP',exact:true}).click();
   await reached('export');
   const toggleStart=performance.now();
