@@ -25,6 +25,7 @@ from crispr_drawer.ui import (
     validated_archive,
 )
 from crispr_drawer.web_io import (
+    UploadRequest,
     accept_operation,
     execute_operation,
     leave_warning,
@@ -54,6 +55,8 @@ class WorkflowPage:
         self.state = dict(self.tab.get(namespace, {}))
         self.uploads: dict[str, Any] = {}
         self.upload_clearers: dict[str, Callable[[], None]] = {}
+        self.pending_uploads: set[UploadRequest] = set()
+        self.upload_resets: set[ui.upload] = set()
         self.controls: list[Any] = []
         self.active = True
         self.local_busy = False
@@ -109,6 +112,7 @@ class WorkflowPage:
     ) -> None:
         info = ui.label("No file uploaded").classes("text-gray-600")
         generation = 0
+        pending: dict[UploadRequest, int] = {}
 
         def clear() -> None:
             nonlocal generation
@@ -124,7 +128,7 @@ class WorkflowPage:
                 clear()
                 self.status.set_text(f"{label}: upload rejected; limit {limit:,} bytes")
 
-        async def receive(event: events.UploadEventArguments) -> None:
+        def begin(request: UploadRequest) -> None:
             if not self.owns():
                 return
             clear()  # Invalid replacement must not leave the previous file silently active.
@@ -132,8 +136,26 @@ class WorkflowPage:
                 self.status.set_text("File not accepted while busy; upload it again when ready")
                 return
             accepted_generation = generation
-            self.local_busy = True
+            pending[request] = accepted_generation
+            self.pending_uploads.add(request)
+
+            def finish() -> None:
+                pending.pop(request, None)
+                self.pending_uploads.discard(request)
+                if self.owns():
+                    if not request.delivered and accepted_generation == generation:
+                        self.status.set_text(
+                            f"{label}: transfer interrupted or rejected; upload again"
+                        )
+                    self.poll()
+
+            request.cleanup = finish
             self.poll()
+
+        async def receive(event: events.UploadEventArguments, request: UploadRequest) -> None:
+            accepted_generation = pending.get(request)
+            if not self.owns() or accepted_generation is None:
+                return
             try:
                 path = await snapshot_file(event, limit, self.storage)
                 if not self.owns() or accepted_generation != generation:
@@ -147,22 +169,26 @@ class WorkflowPage:
                 if self.owns():
                     self.status.set_text(str(error))
             finally:
-                self.local_busy = False
-                if self.owns():
-                    self.poll()
+                request.finish()
 
-        widget = upload_widget(f"{label} ({limit:,} bytes maximum)", limit, receive, rejected)
+        widget = upload_widget(
+            f"{label} ({limit:,} bytes maximum)", limit, receive, rejected, begin=begin
+        )
         widget.on("removed", clear)
 
         def reset() -> None:
             clear()
-            widget.reset()
+            self.upload_resets.add(widget)  # Quasar refuses reset while its disable prop is true.
 
         self.upload_clearers[key] = reset
         self.controls.append(widget)
 
     def busy(self) -> bool:
-        return self.local_busy or live_operation(self.tab, self.tab_id) is not None
+        return (
+            self.local_busy
+            or bool(self.pending_uploads)
+            or live_operation(self.tab, self.tab_id) is not None
+        )
 
     def warn(self) -> None:
         if self.owns():
@@ -175,8 +201,13 @@ class WorkflowPage:
         if not self.owns():
             return
         operation = live_operation(self.tab, self.tab_id)
+        locally_busy = self.local_busy or bool(self.pending_uploads)
         for control in self.controls:
-            control.set_enabled(not self.local_busy and operation is None)
+            control.set_enabled(not locally_busy and operation is None)
+        if not locally_busy and operation is None:
+            for widget in self.upload_resets:
+                widget.reset()
+            self.upload_resets.clear()
         if operation:
             self.observed_operation = operation.operation_id
             self.status.set_text(operation.progress + " · Work is active in this tab")
@@ -197,6 +228,8 @@ class WorkflowPage:
             return
         self.active = False
         self.timer.deactivate()
+        for request in tuple(self.pending_uploads):
+            request.finish()
         for path in self.uploads.values():
             release_workspace(path.parent)
         self.uploads.clear()
@@ -214,6 +247,7 @@ class WorkflowPage:
     ) -> None:
         if not self.owns() or self.busy():
             return
+        self.local_busy = True
         self.output.clear()
         paths = dict(self.uploads)
         operation = accept_operation(self.tab, self.tab_id, tuple(paths.values()))
@@ -234,6 +268,7 @@ class WorkflowPage:
                 self.observed_operation = None
                 self.status.set_text(str(error))
         finally:
+            self.local_busy = False
             if self.owns():
                 if not operation.live and self.tab.get("web_operation") == operation.operation_id:
                     self.tab.pop("web_operation", None)
@@ -455,6 +490,8 @@ async def render_guides(
         ui.label("Scores are CHOPCHOP model scores, not species-calibrated editing probabilities.")
 
     def reset() -> None:
+        if not page.owns():
+            return
         page.persist("guide_profile", enzyme.value)
         apply_selected_profile_defaults(page.state)
         for control, key in (
@@ -464,7 +501,7 @@ async def render_guides(
             (scorer, "guide_scoring_method"),
         ):
             control.set_value(page.state[key])
-        page.tab[page.namespace] = dict(page.state)
+            page.persist(key, page.state[key])
 
     enzyme.on_value_change(reset)
     page.button("Reset selected enzyme defaults", reset)
@@ -514,6 +551,8 @@ async def render_guides(
                 ]
             )
             warnings = await run.io_bound(read_tsv_rows, result.directory / "warnings.tsv")
+            if not page.owns():
+                return
             if warnings is None:
                 raise InputValidationError("Result summary interrupted; see Completed Results")
             for warning in warnings:
@@ -614,6 +653,7 @@ async def render_results() -> None:
         "Recognizable guide-design and Homarm metadata. Listing does not audit payloads or ZIPs.",
     )
     status = ui.label("").props("role=status")
+    warnings = ui.column().classes("w-full")
     detail = ui.column().classes("w-full")
     results: dict[str, Any] = {}
 
@@ -641,13 +681,16 @@ async def render_results() -> None:
                 {r.result_id: f"{r.result_id} · {r.workflow} · {r.created_at}" for r in completed}
             )
             status.set_text(
-                "\n".join(f"{i.entry_name}: {i.message}" for i in issues)
-                or (
-                    f"{len(completed)} completed results"
-                    if completed
-                    else "No completed results available"
-                )
+                f"{len(completed)} completed results"
+                if completed
+                else "No completed results available"
             )
+            warnings.clear()
+            with warnings:
+                for issue in issues:
+                    ui.label(f"Result {issue.entry_name}: {issue.message}").classes(
+                        "text-amber-900"
+                    )
             selected()
         except (CrisprDrawerError, OSError, ValueError) as error:
             status.set_text(str(error))

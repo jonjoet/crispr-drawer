@@ -373,7 +373,7 @@ class PickerPage:
             await self.open_result()
         finally:
             if self.controller.owns_tab():
-                ui.run_javascript("history.replaceState(null, '', '/picker')")
+                ui.run_javascript("history.replaceState(null, '', location.pathname)")
 
     async def reopen(self) -> None:
         if not self.record_choice.value:

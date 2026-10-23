@@ -215,8 +215,14 @@ async def test_homarm_published_ambiguity_absence_and_metadata_results(
     await user.should_see("absent: 0 compatible alternatives")
     await user.should_see("descriptive alignment evidence only")
     resolve.assert_called_once_with("sample")
+    for name in ("broken-one", "broken-two"):
+        invalid = registry.storage.results / name
+        invalid.mkdir()
+        (invalid / "run_metadata.json").write_text("{}")
     await user.open("/results")
     await user.should_see("1 completed results", retries=30)
+    await user.should_see("Result broken-one:")
+    await user.should_see("Result broken-two:")
     set_value(user, "Completed result", "homarm-ui")
     await user.should_see("Validate and download ZIP")
     assert not any(e.text == "Open in Guide Picker" for e in user.find(ui.link).elements)
@@ -256,9 +262,113 @@ async def test_rejected_replacement_invalidates_an_inflight_snapshot(user, servi
     await user.should_see("File not accepted while busy")
     release.set()
     for _ in range(100):
-        if not captured[-1].local_busy:
+        if not captured[-1].busy():
             break
         await asyncio.sleep(0.01)
     assert not captured[-1].uploads
     assert not list((registry.storage.scratch / "picker-transients").iterdir())
     await user.should_see("No file uploaded; choose a new file")
+
+
+async def test_summary_keeps_form_busy_until_finished_and_next_output_is_exclusive(
+    user, services, monkeypatch
+):
+    import crispr_drawer.web_pages as pages
+
+    registry, _, runner = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+    reached, finish = threading.Event(), threading.Event()
+    original = pages.read_tsv_rows
+
+    def delayed(path):
+        if path.parent.name == "first-output":
+            reached.set()
+            assert finish.wait(10)
+        return original(path)
+
+    monkeypatch.setattr(pages, "read_tsv_rows", delayed)
+    await user.open("/guides")
+    await user.should_see("Ready guide-design genome")
+    sequence = b">one\nAAAATTTA" + b"C" * 21 + b"A" * 51 + b"\n"
+    await upload(user, "Target FASTA", "targets.fa", sequence)
+    set_value(user, "Output name", "first-output")
+    user.find(content="Design guides", kind=ui.button).click()
+    try:
+        for _ in range(100):
+            if reached.is_set():
+                break
+            await asyncio.sleep(0.01)
+        assert reached.is_set()
+        from nicegui import app
+
+        with user.client:
+            assert live_operation(app.storage.tab, str(user.client.tab_id)) is None
+        await asyncio.sleep(0.3)  # Let the normal poll observe worker completion.
+        button = next(iter(user.find(content="Design guides", kind=ui.button).elements))
+        assert not button.enabled, "summary rendering must retain submission exclusion"
+        user.find(content="Design guides", kind=ui.button).click()
+        await asyncio.sleep(0.1)
+        assert len(runner.calls) == 1
+    finally:
+        finish.set()
+    await user.should_see("Open in Guide Picker", retries=30)
+    await upload(user, "Target FASTA", "next.fa", sequence)
+    set_value(user, "Output name", "next-output")
+    user.find(content="Design guides", kind=ui.button).click()
+    await user.should_see("Completed next-output", retries=30)
+    await user.should_see("Open in Guide Picker", retries=30)
+    assert len(runner.calls) == 2
+    assert not any(e.text == "Completed first-output" for e in user.find(ui.label).elements)
+    links = [e for e in user.find(ui.link).elements if e.text == "Open in Guide Picker"]
+    assert len(links) == 1 and links[0]._props["href"] == "/picker?result=next-output"
+
+
+async def test_released_page_does_not_render_after_summary_read(user, services, monkeypatch):
+    import crispr_drawer.web_pages as pages
+
+    registry, _, _ = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+    captured = []
+    original_init = pages.WorkflowPage.__init__
+
+    def capture(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        captured.append(self)
+
+    monkeypatch.setattr(pages.WorkflowPage, "__init__", capture)
+    reached, finish = threading.Event(), threading.Event()
+    original = pages.read_tsv_rows
+
+    def delayed(path):
+        reached.set()
+        assert finish.wait(10)
+        return original(path)
+
+    monkeypatch.setattr(pages, "read_tsv_rows", delayed)
+    await user.open("/guides")
+    await user.should_see("Ready guide-design genome")
+    await upload(
+        user, "Target FASTA", "targets.fa", b">one\nAAAATTTA" + b"C" * 21 + b"A" * 51 + b"\n"
+    )
+    user.find(content="Design guides", kind=ui.button).click()
+    try:
+        for _ in range(100):
+            if reached.is_set():
+                break
+            await asyncio.sleep(0.01)
+        assert reached.is_set()
+        page = captured[-1]
+        page.release()
+    finally:
+        finish.set()
+    for _ in range(100):
+        if not page.local_busy:
+            break
+        await asyncio.sleep(0.01)
+    assert not any(e.text == "Open in Guide Picker" for e in user.find(ui.link).elements)

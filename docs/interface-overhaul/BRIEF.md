@@ -17,7 +17,9 @@ Opus 5.5 supplied design advice without a provider safeguard. Fresh Opus 5.5 and
 fast reviews prompted targeted plan corrections. Sol cleared the revision; Opus closed its
 findings with one final spool-isolation wording change, now applied. The user accepted the plan
 on 2026-10-23; gpt-6.1-sol implemented the full site and picker presentation. Fresh verification is
-recorded in the Phase 3 plan's implementation handoff. Independent code reviews from both original
+recorded in the Phase 3 plan's implementation handoff. Both original reviewers examined the initial
+implementation; their upload/lifecycle and small compatibility/display findings are corrected.
+Fresh correction evidence is linked from the Phase 3 plan. Independent closure reviews from both
 reviewers and coordinator intent/parity review remain pending; Phase 3 is not yet review-closed.
 Start the next session with [the Phase 3 handoff](HANDOFF-2026-10-23-phase3.md), which records
 the subsequent live-test fixes, current verification scope, and remaining issues.

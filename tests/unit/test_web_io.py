@@ -1,6 +1,7 @@
 """Operation cancellation, leases, upload transport and metadata discovery boundaries."""
 
 import asyncio
+import errno
 import json
 import threading
 from pathlib import Path
@@ -26,6 +27,48 @@ from crispr_drawer.web_io import (
     live_operation,
     snapshot_file,
 )
+
+
+@pytest.mark.parametrize(
+    "error", [BlockingIOError(errno.EAGAIN, "busy"), OSError(errno.ENOLCK, "no locks")]
+)
+def test_spool_lock_reports_only_contention_and_closes_failed_handle(tmp_path, monkeypatch, error):
+    import crispr_drawer.web_io as io
+
+    opened = []
+    real_open = Path.open
+
+    def capture(path, *args, **kwargs):
+        handle = real_open(path, *args, **kwargs)
+        if path.name == ".lock":
+            opened.append(handle)
+        return handle
+
+    monkeypatch.setattr(Path, "open", capture)
+    monkeypatch.setattr(io.fcntl, "flock", Mock(side_effect=error))
+    storage = StorageConfig(tmp_path / "scratch", tmp_path / "genomes", tmp_path / "results")
+    if isinstance(error, BlockingIOError):
+        with pytest.raises(RuntimeError, match="Another NiceGUI process"):
+            io.configure_spool(storage)
+    else:
+        with pytest.raises(OSError) as raised:
+            io.configure_spool(storage)
+        assert raised.value is error and raised.value.errno == errno.ENOLCK
+    assert opened and all(handle.closed for handle in opened)
+
+
+def test_spool_real_lock_contention(tmp_path):
+    import fcntl
+
+    from crispr_drawer.web_io import configure_spool
+
+    storage = StorageConfig(tmp_path / "scratch", tmp_path / "genomes", tmp_path / "results")
+    spool = storage.scratch / "nicegui-upload-spool"
+    spool.mkdir(parents=True)
+    with (spool / ".lock").open("a") as other_process:
+        fcntl.flock(other_process, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with pytest.raises(RuntimeError, match="Another NiceGUI process"):
+            configure_spool(storage)
 
 
 def test_mixed_listing_reads_only_metadata_and_isolates_unsafe_entries(tmp_path, monkeypatch):

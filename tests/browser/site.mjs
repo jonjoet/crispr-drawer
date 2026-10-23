@@ -34,6 +34,9 @@ try {
   await page.getByRole('textbox',{name:'Output name',exact:true}).fill('browser-guides-'+suffix);
   await page.getByRole('button',{name:'Design guides',exact:true}).click();
   await page.getByText('Completed browser-guides-'+suffix,{exact:true}).waitFor({timeout:180000});
+  await page.waitForFunction(()=>document.querySelectorAll('.q-uploader__file').length===0);
+  evidence.consumedUploadFiles=await page.locator('.q-uploader__file').count();
+  assert.equal(evidence.consumedUploadFiles,0);
   await page.screenshot({path:dir+'/guides-published.png',fullPage:true});
   await page.getByRole('link',{name:'Open in Guide Picker',exact:true}).click();
   await page.locator('.picker-grid').waitFor();

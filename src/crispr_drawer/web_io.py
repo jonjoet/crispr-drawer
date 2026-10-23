@@ -9,6 +9,7 @@ import tempfile
 import threading
 import uuid
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,21 @@ from crispr_drawer.ui import _safe_upload_name
 UPLOAD_OVERHEAD = 65_536
 _upload_limits: dict[str, int] = {}
 _spool_lock: Any = None
+
+
+@dataclass(eq=False)
+class UploadRequest:
+    begun: bool = False
+    delivered: bool = False
+    cleanup: Callable[[], None] | None = None
+
+    def finish(self) -> None:
+        cleanup, self.cleanup = self.cleanup, None
+        if cleanup:
+            cleanup()
+
+
+_upload_request: ContextVar[UploadRequest | None] = ContextVar("upload_request", default=None)
 
 
 class UploadBodyLimit:
@@ -60,7 +76,15 @@ class UploadBodyLimit:
                 message["status"] = 413
             await send(message)
 
-        await self.app(scope, counted, response)
+        request = UploadRequest()
+        token = _upload_request.set(request)
+        try:
+            await self.app(scope, counted, response)
+        finally:
+            # on_upload runs in a background task, which inherits this request's context.
+            if not request.delivered:
+                request.finish()
+            _upload_request.reset(token)
 
 
 def configure_spool(storage: StorageConfig) -> Path:
@@ -74,9 +98,12 @@ def configure_spool(storage: StorageConfig) -> Path:
     handle = lock.open("a")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except BlockingIOError:
         handle.close()
         raise RuntimeError("Another NiceGUI process owns this upload spool") from None
+    except OSError:
+        handle.close()
+        raise
     _spool_lock = handle  # Retain exclusive ownership until process exit.
     for path in root.iterdir():
         if path.name == ".lock":
@@ -90,15 +117,45 @@ def configure_spool(storage: StorageConfig) -> Path:
 
 
 def upload_widget(
-    label: str, limit: int, handler: Callable[..., Any], rejected: Callable[..., Any]
+    label: str,
+    limit: int,
+    handler: Callable[..., Any],
+    rejected: Callable[..., Any],
+    *,
+    begin: Callable[[UploadRequest], None] | None = None,
 ) -> ui.upload:
+    def started() -> None:
+        request = _upload_request.get()
+        if begin and request is not None:
+            request.begun = True
+            begin(request)
+
+    def received(event: events.UploadEventArguments) -> Any:
+        if begin is None:
+            return handler(event)
+        request = _upload_request.get() or UploadRequest()
+        if request.delivered:
+            return None  # A single-file widget cannot hand one request to multiple snapshot tasks.
+        if not request.begun:  # NiceGUI user tests call handle_uploads without the HTTP route.
+            request.begun = True
+            begin(request)
+        result = handler(event, request)
+        request.delivered = True  # Transfer cleanup to the async handler before HTTP returns.
+        return result
+
     widget = ui.upload(
-        label=label, auto_upload=True, max_file_size=limit, on_upload=handler, on_rejected=rejected
+        label=label,
+        auto_upload=True,
+        max_file_size=limit,
+        on_begin_upload=started,
+        on_upload=received,
+        on_rejected=rejected,
     )
     url = str(widget._props["url"])
     _upload_limits[url] = limit
     widget.client.on_delete(lambda: _upload_limits.pop(url, None))
-    widget.on("failed", rejected)
+    if begin is None:
+        widget.on("failed", rejected)
     return widget
 
 
