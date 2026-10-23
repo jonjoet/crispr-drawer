@@ -1,8 +1,10 @@
 # Pick guides from completed results
 
-The separate NiceGUI picker opens existing completed guide results. Keep using Streamlit for guide
-submission, Homarm and genome management. Both interfaces use the same image, library and stored
-results. No search runs when opening the picker.
+The NiceGUI picker opens existing completed guide results and is part of the full NiceGUI site.
+The full site also provides guide submission, Homarm and genome management. Streamlit remains
+the default during Phase 3. All entrypoints use the same image, library and stored results.
+No search runs when opening the picker. The compatible picker-only entrypoint still opens `/`;
+the full site opens Home at `/` and the picker at `/picker`, preserving the same draft namespace.
 
 For fast access on network shares (user ruling, 2026-10-23), discovery reads guide-job metadata only
 and ignores Homarm payloads. Open, restore, save, reopen and export check only consumed metadata,
@@ -60,6 +62,13 @@ UID/GID is supported; adjust both tmpfs owners too. No storage root is served as
 
 ## Choose, save and export
 
+The collapsible sidebar links all full-site workflows. **Result sources and saved selections**
+holds result and shared-record controls. The sticky selection toolbar shows saved/unsaved state,
+guide count, Save and Save as new. Expand **Edit selection name and guide count** to apply changes
+explicitly. **Pick guides**, **Review & export** and **Build constructs** keep their contents alive
+while switching local tabs. Review contains the cross-target tray and table downloads; Locate
+returns to the picking view without changing selection. Grid scrolling keeps readable column widths.
+
 Refresh completed results, choose one, and enter a selection name and positive common guide count
 (default 3). This count caps each target independently. Target buttons show selected/count, total
 guides and status. Failed and successful empty targets remain visible with diagnostics. Current
@@ -103,7 +112,7 @@ supports either end (one spacer) or both ends (two spacers). The view shows frag
 reports incomplete targets before export. Changing scaffolds never changes picks. Every included
 target needs exactly the common count and every scaffold needs that many effective slots.
 
-Build from a clean saved selection, or choose **Assemble from table** and upload a library-format
+In **Build constructs**, choose **Current saved selection** or **Imported table**, then upload a library-format
 long/wide TSV. The latter works with no results available and leaves the picker draft alone. Imported
 tables show a read-only preview grouped by target: explicit ordinal, canonical guide ID and spacer.
 The preview follows validated ordinals even when uploaded rows are physically shuffled. Imported
@@ -116,9 +125,12 @@ UI limits: 20 MB per table, 2 MB per scaffold, 10 scaffolds/20 MB combined, and 
 assembled bases** across target/scaffold pairs. The last limit is calculated before assembly as
 `target_count * total_fragment_bases + scaffold_count * total_selected_spacer_bases`. It also applies
 to imported tables; it bounds sequence expansion, not exact memory or ZIP bytes. Library/CLI limits
-are unchanged. Scaffold/table uploads may require re-upload after reload. Client filenames never
-become server destinations. Unique marked picker scratch snapshots and ZIPs remain available for
-24 hours, then expire on an hourly/startup pass; no shared scratch or evidence directories are swept.
+are unchanged. Leaving or reloading clears page-local scaffolds and imports; re-upload them.
+Switching local tabs or assembly source retains them. An active operation or loaded local input
+enables a browser leave warning. Upload paths use unique owned workspaces and sanitized basenames.
+Upload snapshots are removed after parsing; download ZIPs expire after 24 hours on an hourly/startup
+pass. Active worker inputs are exempt from expiry until actual completion. No shared scratch or
+evidence directories are swept.
 
 ## Reproduce verification
 

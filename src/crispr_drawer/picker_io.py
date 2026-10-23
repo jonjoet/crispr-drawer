@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 import time
 import uuid
 import zipfile
@@ -24,6 +25,19 @@ TABLE_BYTE_LIMIT = 20_000_000
 SCAFFOLD_BYTE_LIMIT = 2_000_000
 SCAFFOLD_COUNT_LIMIT = 10
 TRANSIENT_SECONDS = 24 * 60 * 60
+_live_workspaces: set[Path] = set()
+_workspace_lock = threading.RLock()
+
+
+def hold_workspace(directory: Path) -> None:
+    with _workspace_lock:
+        _live_workspaces.add(directory)
+
+
+def release_workspace(directory: Path) -> None:
+    with _workspace_lock:
+        shutil.rmtree(directory, ignore_errors=True)
+        _live_workspaces.discard(directory)
 
 
 def read_annotations(result: CompletedGuideResult) -> tuple[Annotation, ...]:
@@ -129,8 +143,11 @@ def expire_workspaces(storage: StorageConfig) -> None:
             marker = directory / "lease.json"
             refuse_symlinks(marker)
             lease = json.loads(marker.read_text())
-            if lease.get("schema") == "picker-transient/v1" and lease["expires"] < time.time():
-                shutil.rmtree(directory)
+            with _workspace_lock:
+                if directory not in _live_workspaces and (
+                    lease.get("schema") == "picker-transient/v1" and lease["expires"] < time.time()
+                ):
+                    shutil.rmtree(directory)
         except (OSError, ValueError, KeyError, TypeError, InputValidationError):
             continue
 

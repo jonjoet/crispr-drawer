@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import logging
 import math
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from itertools import groupby
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from nicegui import app, events, run, ui
 
@@ -28,13 +30,22 @@ from crispr_drawer.picker_io import (
     expire_workspaces,
     new_workspace,
     read_annotations,
+    release_workspace,
     saved_table,
-    snapshot_bytes,
     table_download,
 )
 from crispr_drawer.selection_exports import SelectionTable, import_selection_table
 from crispr_drawer.selections import SelectionStore
 from crispr_drawer.ui import scan_completed_guide_results
+from crispr_drawer.web_io import (
+    Operation,
+    UploadBodyLimit,
+    execute_operation,
+    leave_warning,
+    snapshot_file,
+    upload_widget,
+)
+from crispr_drawer.web_shell import shell
 
 
 class StalePage(Exception):
@@ -70,45 +81,56 @@ class PickerPage:
         self.scaffold_controls: list[ui.checkbox | ui.button] = []
 
     def build(self) -> None:
-        ui.add_css(
-            "button:focus-visible, input:focus-visible {outline:3px solid #2563eb;} "
-            ".picker-track {min-width:450px;}"
+        self.client = ui.context.client
+        shell(
+            "/picker",
+            "Guide picker",
+            "Save selections for durability. Unsaved drafts stay in this tab for up to 24 hours.",
         )
-        ui.label("The CRISPR Drawer · Guide picker").classes("text-2xl font-bold")
-        ui.label(
-            "Save to keep this selection after server restart. "
-            "Unsaved drafts stay in this tab for up to 24 hours."
-        )
-        self.status = ui.label("Ready").classes("text-blue-900").mark("status")
-        with ui.tabs().classes("w-full") as tabs:
-            picker_tab = ui.tab("Completed guides")
-            assemble_tab = ui.tab("Assemble from table")
-        with ui.tab_panels(tabs, value=picker_tab).classes("w-full"):
-            with ui.tab_panel(picker_tab):
-                with ui.row().classes("items-end w-full"):
-                    self.result_choice = ui.select({}, label="Completed guide result").classes(
-                        "w-96"
-                    )
-                    self.button("Refresh results and records", self.refresh)
-                    self.button("Open result", self.open_result)
-                self.result_issues = ui.column().classes("w-full")
-                with ui.row().classes("items-end"):
-                    self.name = ui.input("Selection name", value="My selection").classes("w-80")
-                    self.cap = ui.number("Guides per target", value=3, min=1, step=1, precision=0)
-                    self.button("Apply name and count", self.apply_setup)
-                    self.button("Discard draft", self.discard)
-                with ui.row().classes("items-end"):
-                    self.record_choice = ui.select({}, label="Shared saved record").classes("w-96")
-                    self.button("Reopen record", self.reopen)
-                    self.button("Save", self.save)
-                    self.button("Save as new", self.save_as_new)
-                self.summary = ui.label("Open a completed result to begin.").mark(
-                    "selection-summary"
+        self.status = ui.label("Ready").props("role=status aria-live=polite").mark("status")
+        self.source_summary = ui.label("No result open").mark("source-summary")
+        with ui.expansion("Result sources and saved selections", value=True).classes(
+            "w-full"
+        ) as setup:
+            self.setup_panel = setup
+            with ui.row().classes("form-row"):
+                self.result_choice = ui.select({}, label="Completed guide result").classes(
+                    "grow min-w-0"
                 )
-                self.save_hint = ui.label("")
-                with ui.row().classes("w-full items-start flex-nowrap"):
-                    self.navigator = ui.column().classes("w-64 shrink-0")
-                    self.target_view = ui.column().classes("grow min-w-0")
+                self.button("Refresh results and records", self.refresh)
+                self.button("Open result", self.open_result)
+            self.result_issues = ui.column().classes("w-full")
+            with ui.row().classes("form-row"):
+                self.record_choice = ui.select({}, label="Shared saved record").classes(
+                    "grow min-w-0"
+                )
+                self.button("Reopen record", self.reopen)
+        with ui.column().classes("selection-toolbar w-full"):
+            self.summary = ui.label("Open a completed result to begin.").mark("selection-summary")
+            with ui.row().classes("items-center"):
+                self.button("Save", self.save).props("unelevated color=primary", remove="outline")
+                self.button("Save as new", self.save_as_new)
+                self.button("Review selection", self.review_selection)
+            self.save_hint = ui.label("")
+        with (
+            ui.expansion("Edit selection name and guide count").classes("w-full"),
+            ui.row().classes("form-row"),
+        ):
+            self.name = ui.input("Selection name", value="My selection").classes("grow")
+            self.cap = ui.number("Guides per target", value=3, min=1, step=1, precision=0)
+            self.button("Apply name and count", self.apply_setup)
+            self.button("Discard draft", self.discard)
+        with ui.tabs().classes("w-full") as tabs:
+            self.pick_tab = ui.tab("Pick guides")
+            self.review_tab = ui.tab("Review & export")
+            self.build_tab = ui.tab("Build constructs")
+        self.local_tabs = tabs
+        tabs.on_value_change(lambda: ui.timer(0.15, self.resize_view, once=True))
+        with ui.tab_panels(tabs, value=self.pick_tab).props("keep-alive").classes("w-full"):
+            with ui.tab_panel(self.pick_tab), ui.row().classes("picker-layout"):
+                self.navigator = ui.column().classes("target-rail")
+                self.target_view = ui.column().classes("picker-view")
+            with ui.tab_panel(self.review_tab):
                 ui.label("Selection tray · all targets").classes("text-xl")
                 self.tray = ui.column().classes("w-full").mark("selection-tray")
                 with ui.row().classes("items-center"):
@@ -116,48 +138,127 @@ class PickerPage:
                         ["original", "long", "wide"], value="long", label="Selected-table layout"
                     )
                     self.button("Download selected table ZIP", self.export_table)
-                ui.separator()
-                ui.label("Build constructs from saved selection").classes("text-xl")
-                self.button("Build saved-selection constructs ZIP", self.assemble_saved)
-            with ui.tab_panel(assemble_tab):
+                ui.label("Save changes before export. Partial targets may be exported as tables.")
+            with ui.tab_panel(self.build_tab):
+                self.assembly_source = ui.radio(
+                    ["Current saved selection", "Imported table"], value="Current saved selection"
+                ).props("inline")
+                self.assembly_source.on_value_change(self.update_build_hint)
+                ui.label("Source choice never changes your picker selection.").classes(
+                    "text-gray-600"
+                )
+                self.build_source_hint = ui.label("Save a selection or choose an imported table.")
+                with (
+                    ui.column()
+                    .classes("w-full")
+                    .bind_visibility_from(
+                        self.assembly_source, "value", backward=lambda v: v == "Imported table"
+                    )
+                ):
+                    ui.label(
+                        "Reuse a library-format long or wide TSV. Source claims remain "
+                        "unverified; no results root is needed."
+                    )
+                    upload_widget(
+                        "Selection table (20 MB)",
+                        TABLE_BYTE_LIMIT,
+                        self.upload_table,
+                        lambda: self.reject_table(),
+                    )
+                    self.import_summary = ui.label("No selection table uploaded").mark(
+                        "import-summary"
+                    )
+                    self.import_preview = ui.column().classes("w-full import-preview")
+                ui.label("Scaffolds").classes("text-xl")
                 ui.label(
-                    "Reuse a library-format long or wide TSV with new scaffolds. "
-                    "Source claims remain unverified; no result directory is needed."
+                    "1–10 FASTAs, 2 MB each, 20 MB combined. End slots default off. "
+                    f"UI limit: {ASSEMBLED_BASE_LIMIT:,} assembled bases. "
+                    "Leaving or reloading clears imported tables and scaffolds; re-upload them."
                 )
-                ui.upload(
-                    label="Selection table (20 MB)",
-                    auto_upload=True,
-                    max_file_size=TABLE_BYTE_LIMIT,
-                    on_upload=self.upload_table,
-                    on_rejected=lambda: self.message("Table upload rejected by size limit"),
+                self.scaffold_name = ui.input("Name for next scaffold", value="scaffold-1")
+                upload_widget(
+                    "Scaffold FASTA",
+                    SCAFFOLD_BYTE_LIMIT,
+                    self.upload_scaffold,
+                    lambda: self.message("Scaffold upload rejected by size limit"),
                 )
-                self.import_summary = ui.label("No selection table uploaded").mark("import-summary")
-                self.import_preview = ui.column().classes("w-full import-preview")
-                self.button("Build imported-table constructs ZIP", self.assemble_imported)
-        ui.separator()
-        ui.label("Scaffolds · independent of picks; used by either assembly view").classes(
-            "text-xl"
-        )
-        ui.label(
-            "1–10 FASTAs, 2 MB each, 20 MB combined. End slots default off. "
-            f"UI limit: {ASSEMBLED_BASE_LIMIT:,} total assembled bases per request. "
-            "Scaffold uploads may need re-upload after reload."
-        )
-        self.scaffold_name = ui.input("Name for next scaffold", value="scaffold-1")
-        ui.upload(
-            label="Scaffold FASTA",
-            auto_upload=True,
-            max_file_size=SCAFFOLD_BYTE_LIMIT,
-            on_upload=self.upload_scaffold,
-            on_rejected=lambda: self.message("Scaffold upload rejected by size limit"),
-        )
-        self.scaffold_view = ui.column().classes("w-full")
-        self.budget_label = ui.label(
-            "Assembly uses source-table spacer order, one target per construct."
+                self.scaffold_view = ui.column().classes("w-full")
+                self.budget_label = ui.label(
+                    "Assembly uses source-table spacer order, one target per construct."
+                )
+                self.button("Build constructs ZIP", self.assemble_chosen).props(
+                    "unelevated color=primary", remove="outline"
+                )
+        self.update_build_hint()
+
+    async def review_selection(self) -> None:
+        self.local_tabs.set_value(self.review_tab)
+
+    def resize_view(self) -> None:
+        if self.controller.owns_tab() and self.chart:
+            self.chart.run_chart_method("resize")
+
+    def reject_table(self) -> None:
+        self.imported = None
+        self.import_summary.set_text("No selection table uploaded; replacement rejected")
+        self.import_preview.clear()
+        self.message("Table upload rejected by size limit")
+        self.warn_inputs()
+
+    def warn_inputs(self) -> None:
+        if self.controller.owns_tab():
+            self.update_build_hint()
+            leave_warning(
+                self.working or bool(self.scaffolds) or self.imported is not None, self.client
+            )
+
+    def update_build_hint(self) -> None:
+        if self.assembly_source.value == "Imported table":
+            if self.imported is None:
+                self.budget_label.set_text("Upload a library-format long or wide table first.")
+                return
+            summary = assembly_summary(self.imported, tuple(s for s, _ in self.scaffolds))
+            self.budget_label.set_text(
+                f"{summary.total_bases:,} assembled bases. " + "; ".join(summary.issues)
+            )
+            return
+        selection = self.controller.selection
+        reasons = []
+        if selection is None:
+            reasons.append("Save a selection first")
+        else:
+            if self.controller.dirty:
+                reasons.append("Save changes before building")
+            counts = Counter(g.rsplit("/", 1)[0] for g in selection.guide_ids)
+            if not counts:
+                reasons.append("select at least one complete target")
+            for target_id, count in counts.items():
+                if count != selection.max_guides_per_target:
+                    reasons.append(
+                        f"{target_id}: {count}/{selection.max_guides_per_target}; "
+                        "complete it or remove it in Review & export"
+                    )
+        if not self.scaffolds:
+            reasons.append("provide 1–10 compatible scaffolds")
+        elif selection is not None:
+            for scaffold, _ in self.scaffolds:
+                if scaffold.slot_count != selection.max_guides_per_target:
+                    reasons.append(f"{scaffold.scaffold_id}: {scaffold.slot_count}/"
+                                   f"{selection.max_guides_per_target} slots")
+        self.budget_label.set_text(
+            "; ".join(reasons) or "Ready to validate and build saved constructs"
         )
 
+    async def assemble_chosen(self) -> None:
+        if self.assembly_source.value == "Imported table":
+            await self.assemble_imported()
+        else:
+            await self.assemble_saved()
+
     def button(self, label: str, operation: Callable[[], Awaitable[None]]) -> ui.button:
-        button = ui.button(label, on_click=lambda: self.perform(label, operation))
+        button = ui.button(label, on_click=lambda: self.perform(label, operation)).props(
+            "outline color=dark"
+        )
         self.command_buttons.append(button)
         return button
 
@@ -183,6 +284,7 @@ class PickerPage:
         self.working = True
         self.message(label + "…")
         self.update_controls()
+        self.warn_inputs()
         try:
             await operation()
         except StalePage:
@@ -193,6 +295,7 @@ class PickerPage:
             self.working = False
             if self.controller.owns_tab():
                 self.update_controls()
+                self.warn_inputs()
 
     def update_controls(self) -> None:
         for control in [*self.command_buttons, *self.scaffold_controls]:
@@ -214,8 +317,7 @@ class PickerPage:
     async def refresh(self) -> None:
         completed, issues = await self.io(scan_completed_guide_results, self.storage.results)
         choices = {
-            r.result_id: f"{r.result_id} · {r.created_at} · "
-            f"{r.enzyme} · {r.target_count} targets"
+            r.result_id: f"{r.result_id} · {r.created_at} · {r.enzyme} · {r.target_count} targets"
             for r in completed
         }
         self.discovered = set(choices)
@@ -250,6 +352,22 @@ class PickerPage:
             result_id, self.name.value, positive_count(self.cap.value)
         ):
             await self.render_current()
+            self.setup_panel.set_value(False)
+
+    async def open_link(self, result_id: str) -> None:
+        try:
+            if result_id not in self.discovered:
+                raise InputValidationError(
+                    "Linked result is not a discovered completed guide result"
+                )
+            if self.controller.result and self.controller.result.result_id == result_id:
+                self.message("Current draft retained for linked result")
+                return
+            self.result_choice.set_value(result_id)
+            await self.open_result()
+        finally:
+            if self.controller.owns_tab():
+                ui.run_javascript("history.replaceState(null, '', '/picker')")
 
     async def reopen(self) -> None:
         if not self.record_choice.value:
@@ -300,7 +418,16 @@ class PickerPage:
                 "No valid selection loaded. Preserved drafts need reopen or discard."
             )
             self.save_hint.set_text("Open a result to begin")
+            self.source_summary.set_text("No result open")
+            self.update_build_hint()
             return
+        self.source_summary.set_text("Result: " + selection.result_id)
+        self.build_source_hint.set_text(
+            "Current selection: "
+            + selection.name
+            + " · "
+            + ("Save changes before building" if self.controller.dirty else "Saved")
+        )
         self.summary.set_text(
             f"{selection.name} · {len(selection.guide_ids)} selected · "
             f"{selection.max_guides_per_target} guides per target · "
@@ -328,6 +455,7 @@ class PickerPage:
         self.cap.set_value(selection.max_guides_per_target)
         self.render_navigator()
         self.render_tray()
+        self.update_build_hint()
 
     def render_navigator(self) -> None:
         result, selection = self.controller.result, self.controller.selection
@@ -344,7 +472,14 @@ class PickerPage:
                     on_click=lambda t=target.target_id: self.perform(
                         "Open target", lambda: self.open_target(t)
                     ),
-                ).props("flat align=left")
+                ).props(
+                    "flat align=left"
+                    + (
+                        " aria-current=true"
+                        if target.target_id == self.controller.active_target
+                        else ""
+                    )
+                ).tooltip(target.target_id)
                 if target.original_fasta_id != target.target_id:
                     ui.label("FASTA ID: " + target.original_fasta_id)
 
@@ -372,13 +507,23 @@ class PickerPage:
             ui.label(target.description)
             if target.error:
                 ui.label(target.error)
-            for warning in result.warnings:
-                if warning["target_id"] == target.target_id:
-                    ui.label(f"{warning['category']}: {warning['message']}")
-            ui.label(
-                "Blue: + strand · Purple: − strand · Gold: PAM · Outline: selected. "
-                "Cut positions unavailable. Coordinates are [start, end)."
-            )
+            warnings = [w for w in result.warnings if w["target_id"] == target.target_id]
+            if warnings:
+                with ui.expansion(f"{len(warnings)} target warnings").classes("w-full"):
+                    for warning in warnings:
+                        ui.label(f"{warning['category']}: {warning['message']}")
+            with ui.row().classes("items-center gap-4"):
+                for color, label in (
+                    ("#2563a6", "+ strand"),
+                    ("#8e44ad", "− strand"),
+                    ("#e6a029", "PAM"),
+                ):
+                    with ui.row().classes("items-center gap-1"):
+                        ui.element("span").style(
+                            f"background:{color};width:12px;height:12px"
+                        ).props("aria-hidden=true")
+                        ui.label(label)
+                ui.label("Outline: selected · Cut positions unavailable · Coordinates [start, end)")
             if not annotations:
                 ui.label("No annotation supplied")
             if not rows:
@@ -409,17 +554,18 @@ class PickerPage:
                                 "headerName": "Selected",
                                 "editable": True,
                                 "cellDataType": "boolean",
-                                "width": 105,
+                                "width": 115,
+                                "pinned": "left",
                                 "filter": False,
                                 ":suppressKeyboardEvent": "p=>p.event.shiftKey",
                             },
-                            {"field": "guide_id", "headerName": "Canonical ID", "width": 210},
                             {
                                 "field": "locate",
                                 "headerName": "Locate",
                                 "filter": False,
                                 "sortable": False,
-                                "width": 90,
+                                "width": 95,
+                                "pinned": "left",
                                 ":cellRenderer": "p => {"
                                 "const b=document.createElement('button');b.textContent='Locate';"
                                 "b.setAttribute('aria-label','Locate '+p.data.guide_id);"
@@ -428,9 +574,15 @@ class PickerPage:
                                 "return b;}",
                             },
                             *[
-                                {"field": field, "width": 100}
+                                {
+                                    "field": field,
+                                    "width": 110,
+                                    "minWidth": 95,
+                                    "headerTooltip": field,
+                                }
                                 for field in ("rank", "start", "end", "strand")
                             ],
+                            {"field": "guide_id", "headerName": "Canonical ID", "width": 210},
                             {
                                 "field": "score_value",
                                 "headerName": result.parameters.score_label,
@@ -451,9 +603,10 @@ class PickerPage:
                         "stopEditingWhenCellsLoseFocus": True,
                     },
                     modules="community",
+                    auto_size_columns=False,
                 )
                 .classes("w-full picker-grid")
-                .style("height:350px")
+                .style("height:430px")
             )
             self.grid.on(
                 "cellEditRequest",
@@ -561,7 +714,11 @@ class PickerPage:
                     self.update_pick_views(guide_id)
 
     async def locate_tray(self, guide_id: str) -> None:
-        await self.open_target(guide_id.split("/")[0])
+        self.local_tabs.set_value(self.pick_tab)
+        if self.controller.active_target != guide_id.split("/")[0]:
+            await self.open_target(guide_id.split("/")[0])
+        await asyncio.sleep(0.15)
+        self.resize_view()
         self.locate(self.controller.context(), guide_id)
 
     def clean_record(self) -> tuple[str, str]:
@@ -582,8 +739,9 @@ class PickerPage:
 
     async def upload_table(self, event: events.UploadEventArguments) -> None:
         async def upload() -> None:
+            self.reject_table()
             path = await self.read_upload(event, TABLE_BYTE_LIMIT)
-            table = await self.io(import_selection_table, path)
+            table = await self.consume_upload(import_selection_table, path)
             self.imported = table
             self.import_summary.set_text(
                 f"{len(table.rows)} guides · "
@@ -612,15 +770,24 @@ class PickerPage:
 
         await self.perform("Read selection table", upload)
 
+    async def consume_upload(self, function: Callable[..., Any], path: Path, *args: Any) -> Any:
+        operation = Operation("", (path,))
+        generation = self.controller.generation
+        result = await execute_operation(operation, lambda: function(path, *args))
+        if not self.controller.owns_tab() or generation != self.controller.generation:
+            raise StalePage
+        return result
+
     async def read_upload(self, event: events.UploadEventArguments, limit: int) -> Path:
         if not self.controller.owns_tab():
             raise StalePage
         if event.file.size() > limit:
             raise InputValidationError(f"upload exceeds {limit:,} bytes")
-        content = await event.file.read()
+        path = await snapshot_file(event, limit, self.storage)
         if not self.controller.owns_tab():
+            release_workspace(path.parent)
             raise StalePage
-        return cast(Path, await self.io(snapshot_bytes, content, limit, self.storage))
+        return path
 
     async def upload_scaffold(self, event: events.UploadEventArguments) -> None:
         async def upload() -> None:
@@ -631,7 +798,7 @@ class PickerPage:
                 raise InputValidationError("combined scaffold limit is 20 MB")
             scaffold_id = self.scaffold_name.value
             path = await self.read_upload(event, SCAFFOLD_BYTE_LIMIT)
-            scaffold = await self.io(read_scaffold, path, scaffold_id)
+            scaffold = await self.consume_upload(read_scaffold, path, scaffold_id)
             if scaffold_id in {s.scaffold_id for s, _ in self.scaffolds}:
                 raise InputValidationError("scaffold names must be unique")
             self.scaffolds.append((scaffold, size))
@@ -671,6 +838,7 @@ class PickerPage:
                     )
                     self.scaffold_controls.extend((leading, trailing, remove))
         self.update_controls()
+        self.warn_inputs()
 
     def scaffold_slot(self, index: int, field: str, value: bool) -> None:
         if not self.controller.owns_tab():
@@ -718,37 +886,17 @@ class PickerPage:
         )
 
 
-def register_pages() -> None:
+def setup_application() -> None:
+    """Process setup is deliberately separate from route registration."""
     app.storage.max_tab_storage_age = 24 * 60 * 60
     app.add_static_file(
         url_path="/picker_track.js", local_file=Path(__file__).with_name("picker_track.js")
     )
+    app.add_middleware(UploadBodyLimit)
 
     @app.get("/healthz")
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
-
-    @ui.page("/")
-    async def index() -> None:
-        ui.add_head_html('<script src="/picker_track.js"></script>')
-        client = ui.context.client
-        ui.label("Loading guide picker…")
-        await client.connected()
-        controller = PickerController(
-            app.storage.tab, SelectionStore(StorageConfig.from_environment()), run.io_bound
-        )
-        page = PickerPage(controller)
-        ui.context.client.content.clear()
-        page.build()
-        try:
-            restored = await controller.restore()
-            if controller.owns_tab():
-                if restored:
-                    await page.perform("Restore draft", page.render_current)
-                await page.perform("Refresh results", page.refresh)
-        except (CrisprDrawerError, OSError, ValueError) as error:
-            await page.perform("Refresh results", page.refresh)
-            page.message(f"Draft preserved; editing blocked: {error}. Reopen or discard it.")
 
     async def expire() -> None:
         try:
@@ -760,11 +908,60 @@ def register_pages() -> None:
     app.timer(3600, expire)
 
 
+async def render_picker(result: str | None = None) -> None:
+    ui.add_head_html('<script src="/picker_track.js"></script>')
+    client = ui.context.client
+    ui.label("Loading guide picker…")
+    await client.connected()
+    controller = PickerController(
+        app.storage.tab, SelectionStore(StorageConfig.from_environment()), run.io_bound
+    )
+    page = PickerPage(controller)
+
+    def release_page() -> None:
+        if controller.owns_tab():
+            controller.tab["picker_owner"] = ""
+        page.scaffolds.clear()
+        page.imported = None
+
+    client.on_disconnect(release_page)
+    client.content.clear()
+    page.build()
+    try:
+        restored = await controller.restore()
+        if controller.owns_tab():
+            if restored:
+                await page.perform("Restore draft", page.render_current)
+                page.setup_panel.set_value(False)
+            await page.perform("Refresh results", page.refresh)
+    except (CrisprDrawerError, OSError, ValueError) as error:
+        await page.perform("Refresh results", page.refresh)
+        page.message(f"Draft preserved; editing blocked: {error}. Reopen or discard it.")
+    if result is not None and controller.owns_tab():
+        await page.perform("Open linked result", lambda: page.open_link(result))
+
+
+async def _picker_index() -> None:
+    await render_picker()
+
+
+def register_picker_route(path: str = "/") -> None:
+    ui.page(path)(render_picker)
+
+
+def register_pages() -> None:
+    setup_application()
+    register_picker_route()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Pick guides from completed results")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", default=8502, type=int)
     args = parser.parse_args()
+    from crispr_drawer.web_io import configure_spool
+
+    configure_spool(StorageConfig.from_environment())
     register_pages()
     ui.run(host=args.host, port=args.port, show=False, reload=False)
     return 0

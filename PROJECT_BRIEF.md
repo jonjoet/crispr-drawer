@@ -415,6 +415,17 @@ Unlike guide design, Homarm's genome-scale placement tracks are central output a
 
 ## Streamlit fit
 
+The interface-overhaul [brief](docs/interface-overhaul/BRIEF.md) now governs UI direction. Phase 3
+provides a full NiceGUI site for genome management, guide submission, manual picking, Homarm and
+completed results in one service/container. Its sidebar and form grouping follow the Streamlit
+site. Streamlit remains the default until Phase 4; the picker-only entrypoint stays compatible.
+Both UIs call the same library and preserve engine/scorer, immutable publication and selection
+contracts. NiceGUI executes blocking work via I/O threads with tab-bound duplicate exclusion,
+worker-owned snapshots and visible errors; disconnect may leave work running until completion,
+while restart never resumes it. Result discovery reads metadata only; a full ZIP audit is explicit.
+See [operations](docs/operations.md#full-nicegui-site-phase-3) for switching, isolation and upload
+spool/capacity requirements. The following describes the retained Streamlit baseline.
+
 The current workload remains suitable for Streamlit:
 
 - upload FASTA/GFF inputs;

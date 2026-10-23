@@ -17,6 +17,7 @@ dependencies = [
 
 [project.scripts]
 crispr-drawer = "crispr_drawer.cli:main"
+crispr-drawer-ui = "crispr_drawer.web_app:main"
 crispr-drawer-picker = "crispr_drawer.picker_app:main"
 
 [tool.setuptools]

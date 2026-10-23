@@ -35,6 +35,7 @@ try {
   await checkbox(page,'CGL_RS03670/211');
   await page.waitForTimeout(100);assert.deepEqual((await state(page)).ids,before.ids);
   assert.equal(await grid(page,api=>api.getRowNode('CGL_RS03670/211').data.selected),false);
+  await page.getByRole('tab',{name:'Review & export',exact:true}).click();
   await page.getByRole('button',{name:'Remove CGL_RS03670/185',exact:true}).click();
   await waitIds(page,[selected[0]]);
   await checkbox(page,'CGL_RS03670/211');await waitIds(page,[selected[0],'CGL_RS03670/211']);

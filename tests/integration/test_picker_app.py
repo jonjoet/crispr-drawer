@@ -67,6 +67,8 @@ async def test_invalid_upload_preserves_picker_and_import_assembly_calls(
     await open_fixture(user, picker_storage)
     user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
     await user.should_see("1 selected")
+    with user.client:
+        next(iter(user.find(ui.radio).elements)).set_value("Imported table")
     uploads = user.find(ui.upload).elements
     table_upload = next(e for e in uploads if e.label.startswith("Selection table"))
     await table_upload.handle_uploads(
@@ -81,7 +83,7 @@ async def test_empty_save_missing_source_and_bad_result_are_actionable(user, pic
     await open_fixture(user, picker_storage)
     user.find(content="Save", kind=ui.button).click()
     await user.should_see("Selection saved")
-    user.find("Build saved-selection constructs ZIP").click()
+    user.find("Build constructs ZIP").click()
     await user.should_see("select at least one complete target")
     (picker_storage[1] / "guides.tsv").write_text("corrupt\n")
     user.find(content="Save", kind=ui.button).click()
@@ -175,7 +177,7 @@ async def test_busy_scaffold_edits_restore_state_and_stale_page_cannot_render(us
 
     with user.client:
         task = asyncio.create_task(page.perform("Delayed I/O", delayed))
-    await reached.wait()
+    await asyncio.wait_for(reached.wait(), 2)
     try:
         assert all(not e.enabled for e in user.find(ui.checkbox).elements)
         with user.client:
@@ -228,6 +230,8 @@ async def test_import_preview_uses_validated_order_without_source(
     (picker_storage[1] / "run_metadata.json").unlink()
     await user.open("/")
     await user.should_see("0 completed guide results")
+    with user.client:
+        next(iter(user.find(ui.radio).elements)).set_value("Imported table")
     upload = next(e for e in user.find(ui.upload).elements if e.label.startswith("Selection table"))
     await upload.handle_uploads(
         [SmallFileUpload(name=f"{layout}.tsv", content_type="text/plain", _data=content)]
@@ -237,7 +241,8 @@ async def test_import_preview_uses_validated_order_without_source(
     previews = [e for e in page.import_preview.descendants() if isinstance(e, ui.table)]
     assert len(previews) == 2
     assert [e.text for e in page.import_preview.descendants() if isinstance(e, ui.label)] == [
-        "alpha · target 1", "beta · target 2"
+        "alpha · target 1",
+        "beta · target 2",
     ]
     assert [row for preview in previews for row in preview.rows] == [
         {field: row[field] for field in ("guide_order", "guide_id", "spacer_sequence")}
@@ -245,3 +250,77 @@ async def test_import_preview_uses_validated_order_without_source(
     ]
     assert all(not col.get("sortable", False) for p in previews for col in p.columns)
     assert not (picker_storage[1] / "run_metadata.json").exists()
+
+
+async def test_result_link_preserves_same_saved_or_dirty_draft_and_always_strips_query(
+    user, picker_storage, pages, monkeypatch
+):
+    await open_fixture(user, picker_storage)
+    page = pages[-1]
+    user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
+    user.find(content="Save", kind=ui.button).click()
+    await user.should_see("Selection saved")
+    before = (page.controller.selection, page.controller.checksum, page.controller.generation)
+    scripts = Mock()
+    monkeypatch.setattr(ui, "run_javascript", scripts)
+    with user.client:
+        await page.open_link("example")
+    assert (
+        page.controller.selection,
+        page.controller.checksum,
+        page.controller.generation,
+    ) == before
+    assert not page.controller.dirty
+    with user.client:
+        await page.open_target("beta")
+        page.pick(page.controller.context(), {"guide_id": "beta/1", "selected": True})
+        await page.open_link("example")
+    assert page.controller.dirty and page.controller.selection.guide_ids == ("alpha/2", "beta/1")
+    with user.client, pytest.raises(ValueError, match="discovered"):
+        await page.open_link("../outside")
+    assert page.controller.selection.guide_ids == ("alpha/2", "beta/1")
+    assert sum("replaceState" in call.args[0] for call in scripts.call_args_list) == 3
+
+
+async def test_result_link_keep_discard_and_failed_open_preserve_correct_draft(
+    user, picker_storage, pages, monkeypatch
+):
+    import shutil
+
+    await open_fixture(user, picker_storage)
+    page = pages[-1]
+    clone = picker_storage[1].parent / "other"
+    shutil.copytree(picker_storage[1], clone)
+    metadata = json.loads((clone / "run_metadata.json").read_bytes())
+    metadata["result_id"] = "other"
+    metadata["download_archive"] = "other.jbrowse.zip"
+    from crispr_drawer.serialization import canonical_json_bytes
+
+    (clone / "run_metadata.json").write_bytes(canonical_json_bytes(metadata))
+    with user.client:
+        await page.refresh()
+        page.pick(page.controller.context(), {"guide_id": "alpha/2", "selected": True})
+
+    async def keep():
+        return False
+
+    monkeypatch.setattr(page, "confirm_replacement", keep)
+    with user.client:
+        await page.open_link("other")
+    assert page.controller.result.result_id == "example"
+    assert page.controller.selection.guide_ids == ("alpha/2",)
+
+    async def discard():
+        return True
+
+    monkeypatch.setattr(page, "confirm_replacement", discard)
+    (clone / "guides.tsv").write_text("corrupt")
+    with user.client, pytest.raises(ValueError):
+        await page.open_link("other")
+    assert page.controller.result.result_id == "example"
+    assert page.controller.selection.guide_ids == ("alpha/2",)
+    (clone / "guides.tsv").write_bytes((picker_storage[1] / "guides.tsv").read_bytes())
+    with user.client:
+        await page.open_link("other")
+    assert page.controller.result.result_id == "other"
+    assert page.controller.selection.guide_ids == ()

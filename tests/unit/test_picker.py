@@ -271,7 +271,8 @@ def test_fresh_export_checksum_and_owned_transient_expiry(tmp_path):
         snapshot_bytes(b"1234", 3, c.store.storage)
 
 
-async def test_upload_server_limits_before_read_and_scaffold_count(tmp_path):
+async def test_upload_server_limits_before_read_and_scaffold_count(tmp_path, monkeypatch):
+    monkeypatch.setattr(PickerPage, "warn_inputs", Mock())
     c, _ = controller(tmp_path)
     page = PickerPage(c)
     messages = []

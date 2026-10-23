@@ -1,0 +1,220 @@
+"""Full NiceGUI form flows, with real publication and deterministic external providers."""
+
+import asyncio
+import threading
+from dataclasses import replace
+from unittest.mock import Mock
+
+import pytest
+from nicegui import ui
+from nicegui.elements.upload_files import SmallFileUpload
+from test_genomes import FakeAccessionFetcher, FakeIndexBuilder
+from test_guide_exports import TargetAwareRunner, _workflow
+
+from crispr_drawer.config import StorageConfig
+from crispr_drawer.fasta import GenomeLimits
+from crispr_drawer.genomes import GenomeRegistry
+from crispr_drawer.guide_exports import GuideWorkflow
+from crispr_drawer.web_io import live_operation
+
+pytest_plugins = ["nicegui.testing.user_plugin"]
+pytestmark = pytest.mark.nicegui_main_file("tests/browser/site_user_app.py")
+
+
+@pytest.fixture(autouse=True)
+def services(tmp_path, monkeypatch):
+    storage = StorageConfig(
+        tmp_path / "scratch", tmp_path / "genomes", tmp_path / "results", tmp_path / "selections"
+    )
+    registry = GenomeRegistry(
+        storage, GenomeLimits(10, 10000, 10000), FakeIndexBuilder(), FakeAccessionFetcher()
+    )
+    runner = TargetAwareRunner()
+    workflow = _workflow(tmp_path / "engine", runner)
+    workflow = replace(
+        workflow,
+        designer=replace(workflow.designer, scratch_root=storage.scratch),
+        results_root=storage.results,
+    )
+    monkeypatch.setattr(GenomeRegistry, "from_environment", lambda: registry)
+    monkeypatch.setattr(GuideWorkflow, "from_environment", lambda: workflow)
+    for name in ("scratch", "genomes", "results", "selections"):
+        monkeypatch.setenv("CRISPR_DRAWER_" + name.upper(), str(getattr(storage, name)))
+    return registry, workflow, runner
+
+
+async def upload(user, label, name, data):
+    widget = next(e for e in user.find(ui.upload).elements if e.label.startswith(label))
+    await widget.handle_uploads([SmallFileUpload(name, "text/plain", data)])
+    for _ in range(100):
+        if any(e.text.startswith(name + " ·") for e in user.find(ui.label).elements):
+            return
+        await asyncio.sleep(0.01)
+
+
+def set_value(user, label, value):
+    with user.client:
+        next(e for e in user.find(label).elements if getattr(e, "label", None) == label).set_value(
+            value
+        )
+
+
+async def test_genome_upload_inventory_inspect_duplicate_invalid_and_fetch(user, services):
+    registry, _, _ = services
+    await user.open("/genomes")
+    await user.should_see("No ready genomes")
+    await upload(user, "Genome FASTA", "genome.fa", b">chr\nACGTACGT\n")
+    set_value(user, "Genome ID", "sample")
+    set_value(user, "Display name", "Sample genome")
+    user.find("Prepare and publish uploaded genome").click()
+    await user.should_see("Published ready genome sample", retries=30)
+    assert registry.inspect("sample").display_name == "Sample genome"
+    set_value(user, "Ready genome", "sample")
+    user.find("Inspect genome").click()
+    await user.should_see(ui.json_editor)
+    await upload(user, "Genome FASTA", "again.fa", b">chr\nACGTACGT\n")
+    user.find("Prepare and publish uploaded genome").click()
+    await user.should_see("already exists", retries=30)
+    assert registry.inspect("sample").display_name == "Sample genome"
+    await upload(user, "Genome FASTA", "invalid.fa", b"broken")
+    set_value(user, "Genome ID", "invalid")
+    user.find("Prepare and publish uploaded genome").click()
+    await user.should_see("FASTA sequence occurs before", retries=30)
+    assert not (registry.storage.genomes / "invalid").exists()
+    set_value(user, "Versioned assembly accession", "GCF_000005845.2")
+    user.find("Fetch, prepare, and publish accession").click()
+    await user.should_see("Published ready genome gcf_000005845.2", retries=30)
+
+
+async def test_guide_profile_reset_names_publication_and_one_shot_link(user, services):
+    registry, workflow, runner = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+    await user.open("/guides")
+    await user.should_see("Ready guide-design genome")
+    set_value(user, "Enzyme", "cas9")
+    await user.should_see("NGG")
+    set_value(user, "PAM", "NAG")
+    user.find("Reset selected enzyme defaults").click()
+    assert next(iter(user.find("PAM").elements)).value == "NGG"
+    set_value(user, "Enzyme", "cpf1")
+    sequence = b"AAAA" + b"TTTA" + b"C" * 21 + b"A" * 51
+    await upload(
+        user, "Target FASTA", "first.fa", b">one\n" + sequence + b"\n>two\n" + sequence + b"\n"
+    )
+    assert next(iter(user.find("Output name").elements)).value == "first-guides"
+    set_value(user, "Output name", "custom-output")
+    await upload(
+        user, "Target FASTA", "second.fa", b">one\n" + sequence + b"\n>two\n" + sequence + b"\n"
+    )
+    assert next(iter(user.find("Output name").elements)).value == "custom-output"
+    user.find(content="Design guides", kind=ui.button).click()
+    await user.should_see("Completed custom-output", retries=30)
+    assert len(runner.calls) == 2
+    assert (workflow.results_root / "custom-output" / "run_metadata.json").is_file()
+    await user.open("/picker?result=custom-output")
+    await user.should_see("Choose individual guides", retries=30)
+    assert len(runner.calls) == 2
+    user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "one/1", "selected": True})
+    await user.should_see("1 selected")
+    user.find(content="Save", kind=ui.button).click()
+    await user.should_see("Selection saved")
+
+
+async def test_delayed_run_excludes_duplicate_and_other_page_remains_responsive(
+    user, services, monkeypatch
+):
+    registry, _, _ = services
+    started, finish = threading.Event(), threading.Event()
+    original = registry.add_accession
+    calls = Mock()
+
+    def delayed(*args, **kwargs):
+        calls()
+        started.set()
+        assert finish.wait(10)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(registry, "add_accession", delayed)
+    await user.open("/genomes")
+    await user.should_see("Versioned assembly accession", retries=30)
+    set_value(user, "Versioned assembly accession", "GCF_000005845.2")
+    user.find("Fetch, prepare, and publish accession").click()
+    for _ in range(100):
+        if started.is_set():
+            break
+        await asyncio.sleep(0.01)
+    assert started.is_set()
+    button = next(iter(user.find("Fetch, prepare, and publish accession").elements))
+    assert not button.enabled
+    from nicegui import app
+
+    with user.client:
+        op = live_operation(app.storage.tab, str(user.client.tab_id))
+    assert op and op.live
+    # An unrelated HTTP page is served while the thread is blocked.
+    response = await user.http_client.get("/")
+    assert response.status_code == 200
+    finish.set()
+    await user.should_see("Published ready genome", retries=30)
+    calls.assert_called_once()
+
+
+async def test_homarm_published_ambiguity_absence_and_metadata_results(
+    user, services, tmp_path, monkeypatch
+):
+    from test_homarm import FakeAligner, _genome, _row, _sam
+
+    from crispr_drawer.homarm import HomarmWorkflow
+
+    registry, _, _ = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+    root = tmp_path / "homarm-fixture"
+    root.mkdir()
+    verified = _genome(root)
+    resolve = Mock(return_value=verified)
+    monkeypatch.setattr(registry, "resolve_for_homarm", resolve)
+
+    class AmbiguousAligner(FakeAligner):
+        def align(self, reference, donors, sam_path, stderr_path, policy):
+            result = super().align(reference, donors, sam_path, stderr_path, policy)
+            _sam(
+                sam_path,
+                [
+                    _row("novel", 0, 101, 60, "100M900S"),
+                    _row("novel", 2048, 201, 60, "900S100M"),
+                    _row("novel", 256, 20001, 60, "400M600S"),
+                    _row("novel", 2304, 20401, 60, "600S400M"),
+                ],
+            )
+            return result
+
+    workflow = HomarmWorkflow(
+        registry.storage.scratch, registry.storage.results, AmbiguousAligner()
+    )
+    monkeypatch.setattr(HomarmWorkflow, "from_environment", lambda: workflow)
+    await user.open("/homarm")
+    await user.should_see("Ready Homarm genome")
+    await upload(
+        user,
+        "Complete-donor FASTA",
+        "donors.fa",
+        b">novel\n" + b"A" * 1000 + b"\n>absent\n" + b"C" * 1000 + b"\n",
+    )
+    set_value(user, "Output name", "homarm-ui")
+    user.find(content="Run Homarm", kind=ui.button).click()
+    await user.should_see("Completed homarm-ui", retries=30)
+    await user.should_see("novel: 2 compatible alternatives")
+    await user.should_see("absent: 0 compatible alternatives")
+    await user.should_see("descriptive alignment evidence only")
+    resolve.assert_called_once_with("sample")
+    await user.open("/results")
+    await user.should_see("1 completed results", retries=30)
+    set_value(user, "Completed result", "homarm-ui")
+    await user.should_see("Validate and download ZIP")
+    assert not any(e.text == "Open in Guide Picker" for e in user.find(ui.link).elements)

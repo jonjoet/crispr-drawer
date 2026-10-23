@@ -16,6 +16,15 @@ export async function launch() {
 }
 
 export async function select(page,label,value) {
+  if (label==='Selected-table layout') await page.getByRole('tab',{name:'Review & export',exact:true}).click();
+  if (['Completed guide result','Shared saved record'].includes(label)) {
+    const combo=page.getByRole('combobox',{name:label,exact:true});
+    if (!await combo.isVisible()) await page.getByText('Result sources and saved selections',{exact:true}).click();
+  }
+  if(label==='Completed guide result') {
+    const input=page.getByLabel('Selection name',{exact:true});
+    if(!await input.isVisible()) await page.getByText('Edit selection name and guide count',{exact:true}).click();
+  }
   await page.getByRole('combobox',{name:label,exact:true}).click();
   await page.getByRole('option').filter({hasText:value}).click();
 }
@@ -44,6 +53,7 @@ export async function grid(page,fn,arg) {
   },{fn:fn.toString(),arg});
 }
 export async function target(page,id) {
+  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
   const previous=await page.locator('.picker-grid').getAttribute('id');
   await page.getByRole('button',{name:new RegExp('^'+id+' ·')}).click();
   await page.waitForFunction(({id,previous})=>document.querySelector('.picker-grid') &&
@@ -64,17 +74,29 @@ export async function canvasClick(page,id,part='body') {
   return started;
 }
 export async function checkbox(page,id) {
+  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
   await grid(page,(api,id)=>api.ensureNodeVisible(api.getRowNode(id),'middle'),id);
   const cell=page.locator(`.ag-row[row-id="${id}"] .ag-cell[col-id="selected"]`);
   await cell.scrollIntoViewIfNeeded();
   await cell.click();
 }
 export async function download(page,button,path) {
+  if(button==='Download selected table ZIP') await page.getByRole('tab',{name:'Review & export',exact:true}).click();
+  if(button.includes('constructs ZIP')) {
+    await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+    if(button.includes('imported-table')) await page.getByRole('radio',{name:'Imported table',exact:true}).click();
+    if(button.includes('saved-selection')) await page.getByRole('radio',{name:'Current saved selection',exact:true}).click();
+    button='Build constructs ZIP';
+  }
   const promise=page.waitForEvent('download');
   await page.getByRole('button',{name:button,exact:true}).click();
   const result=await promise;await result.saveAs(path);
   assert.equal(await result.failure(),null);
 }
 export async function upload(page,label,name,content) {
+  if(['Scaffold FASTA','Selection table'].some(prefix=>label.startsWith(prefix))) {
+    await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+    if(label.startsWith('Selection table')) await page.getByRole('radio',{name:'Imported table',exact:true}).click();
+  }
   await page.locator('.q-uploader').filter({hasText:label}).locator('input[type=file]').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(content)});
 }

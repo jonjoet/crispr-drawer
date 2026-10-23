@@ -299,3 +299,50 @@ The separate NiceGUI picker keeps the default Streamlit deployment intact. See
 container recipe, read-only input mounts, shared-save conflicts, draft lifetime, downloads and
 verification. Set `CRISPR_DRAWER_PORT=8502` with `compose.picker.yaml`; its health endpoint is
 `/healthz` and it bypasses staging cleanup.
+
+## Full NiceGUI site (Phase 3)
+
+Streamlit remains the default. The alternate full site uses the same image and one `app` service:
+
+```bash
+# Stop the existing writable interface before sharing its genomes/results with NiceGUI.
+docker compose -f compose.yaml stop app
+docker compose -f compose.yaml -f compose.nicegui.yaml config
+docker compose -f compose.yaml -f compose.nicegui.yaml up --build -d app
+```
+
+Use the same project, `.env`, mounts and any deployment override files. Explicit `-f` lists bypass
+automatic override loading; include deployment files before `compose.nicegui.yaml`. The override
+retains `container-entrypoint` staging cleanup, nonroot execution, a read-only root filesystem,
+dropped capabilities, no-new-privileges, loopback binding and all four writable storage roots.
+Its command is `crispr-drawer-ui --host 0.0.0.0 --port 8501`; health checks use `/healthz`.
+The standalone command defaults to loopback port 8502.
+
+Only one writable interface may serve a genomes/results pair. Startup removes staging children,
+so a second writer could destroy another instance's in-flight publication. Concurrent writable
+previews require distinct scratch, genomes, results, selections and loopback ports. The read-only
+picker may accompany Streamlit. Never remove volumes when switching interfaces.
+
+The full site provides Home, Genomes (upload/accession/inspection), Guide Design, Guide Picker,
+Homarm and mixed Completed Results. New guide runs offer **Open in Guide Picker**, a one-shot
+result-ID link that retains an existing same-result draft and confirms replacement of dirty work.
+Completed Results reads metadata only, isolates invalid entries, and opens guide results through
+the same picker path. **Validate and download ZIP** explicitly audits only the chosen bundle before
+using NiceGUI's built-in file download. Normal picking retains the minimal consumed-file checks.
+
+Long operations run synchronously in I/O threads. Reload excludes duplicate submission in the
+owning framework tab while its worker remains active. Copied tabs receive no upload handles or
+ownership of that operation. Disconnect does not cancel a running thread: work may finish while
+the server lives. Restart loses volatile drafts/operations and does not resume work; inspect durable
+Completed Results before resubmitting. Scalar form choices survive page changes within the running
+server; uploads must be repeated after leaving/reloading. Expected errors restore controls visibly.
+
+Widgets and counted streaming snapshots enforce the workflow environment byte limits. An upload
+receive guard also counts actual HTTP body bytes before multipart parsing, allowing at most 64 KiB
+multipart overhead beyond that widget's file limit, including requests without Content-Length.
+NiceGUI's Python process sets `tempfile.tempdir` to `/scratch/nicegui-upload-spool`; it does not set
+`TMPDIR`, so engine subprocess temporary-file environments are unchanged. A process lock prevents
+two live NiceGUI processes from sharing this spool. Startup removes only its orphan spool files.
+Reserve scratch capacity for parser spool, framework copy and snapshot concurrently (about three
+times a permitted file's size, plus workflow scratch); the spool directory is not a disk quota.
+NiceGUI storage lives separately at `/scratch/nicegui-storage`. Keep the 64 MiB `/tmp` tmpfs.

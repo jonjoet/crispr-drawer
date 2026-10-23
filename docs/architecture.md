@@ -7,7 +7,7 @@ three process-local domains behind a shared modern Python library:
 2. guide design reads one ready genome and invokes the frozen Python-2 CHOPCHOP subprocess; and
 3. Homarm reads one ready genome and invokes local minimap2 for complete donor records.
 
-The CLI and Streamlit are adapters. They do not contain domain decisions and Streamlit never shells
+The CLI, Streamlit and NiceGUI are adapters. They do not contain domain decisions and the UI never shells
 out to the CLI. Python 3 never imports the vendored Python-2 modules. The image carries a
 digest-pinned Python 2.7 interpreter and hash-locked binary scoring stack solely for the CHOPCHOP
 subprocess; the modern application remains Python 3.12. The Homarm runtime copies minimap2
@@ -15,8 +15,8 @@ subprocess; the modern application remains Python 3.12. The Homarm runtime copie
 
 ## Runtime boundary
 
-There is no Docker socket, `docker exec`, internal HTTP service, queue, scheduler, database, worker,
-or spool. A submitted operation runs synchronously with its Streamlit session. Unique scratch
+There is no Docker socket, `docker exec`, internal HTTP service, queue, scheduler, database, worker
+service or recovery spool. A submitted operation runs synchronously with its browser session. Unique scratch
 directories allow independent sessions to compute concurrently, sharing container CPU and memory.
 An interrupted active operation may be rerun; only completed, atomically published results persist.
 
@@ -45,7 +45,18 @@ imports; `constructs.py` interleaves profile-derived spacers and ordered FASTA f
 tables carry unverified source claims and cannot create a verified saved selection. The CLI is a
 thin adapter to these functions. See [guide selections](guide-selections.md).
 
-The separate NiceGUI 3.18 picker is another adapter. `picker.py` holds a controller per connected
+The full NiceGUI 3.18 site shares the existing library. `web_app.py` separates process setup and route
+registration; `web_shell.py` supplies navigation/style, and `web_pages.py` supplies thin workflow
+forms. `web_io.py` owns counted upload transport, process-private parser/framework spool placement,
+streamed leased snapshots and framework-tab-bound operation lifetimes. Accepted operations exclude
+duplicate submissions in their owning tab across reload; copied operation IDs are discarded in
+other tabs. Inputs transfer before an await and are released only after true worker completion or
+atomic cancellation before start. Live-owned workspaces are exempt from expiry. Progress is bounded
+process-local text consumed by the current page, never widget mutations from worker threads.
+Streamlit remains the default; `compose.nicegui.yaml` enables the whole site with writable roots
+and normal startup cleanup. `compose.picker.yaml` retains the compatible read-only picker-only launch.
+
+For picking, `picker.py` holds a controller per connected
 client and deterministic track/table projections; `picker_io.py` runs validation, snapshotting,
 assembly and ZIP work in NiceGUI I/O workers. `picker_app.py` builds the page. The packaged
 `picker_track.js` draws ECharts custom graphics and visible reference letters; AG Grid uses only

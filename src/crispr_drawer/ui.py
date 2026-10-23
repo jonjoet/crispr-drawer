@@ -22,7 +22,8 @@ from crispr_drawer.guide_exports import GUIDE_RUN_SCHEMA, validate_guide_result_
 from crispr_drawer.guide_results import validate_guide_metadata_identity
 from crispr_drawer.guides import PROFILES, GuideParameters
 from crispr_drawer.homarm import HOMARM_RUN_SCHEMA, validate_homarm_result_tree
-from crispr_drawer.models import _array, _object, _string
+from crispr_drawer.models import _array, _object, _string, validate_utc_timestamp
+from crispr_drawer.selections import refuse_symlinks
 
 _OUTPUT_TOKEN = re.compile(r"[^a-z0-9]+")
 _GUIDE_PARAMETER_KEYS = {
@@ -93,12 +94,14 @@ def scan_completed_guide_results(
             if metadata.get("schema_version") == HOMARM_RUN_SCHEMA:
                 continue
             validate_guide_metadata_identity(path, metadata)
-            completed.append(CompletedGuideSummary(
-                _string(metadata["result_id"], "result ID"),
-                _string(metadata["created_at"], "created_at"),
-                _string(_object(metadata["parameters"], "parameters")["enzyme"], "enzyme"),
-                len(_array(metadata["targets"], "targets")),
-            ))
+            completed.append(
+                CompletedGuideSummary(
+                    _string(metadata["result_id"], "result ID"),
+                    _string(metadata["created_at"], "created_at"),
+                    _string(_object(metadata["parameters"], "parameters")["enzyme"], "enzyme"),
+                    len(_array(metadata["targets"], "targets")),
+                )
+            )
         except (OSError, ValueError, KeyError) as error:
             issues.append(ResultIssue(path.name, str(error)))
     completed.sort(key=lambda result: (result.created_at, result.result_id), reverse=True)
@@ -213,9 +216,7 @@ def sync_derived_output_name(
         return
     previous_source = state.get(source_key)
     previous_default = (
-        derive_output_name(previous_source, workflow)
-        if isinstance(previous_source, str)
-        else None
+        derive_output_name(previous_source, workflow) if isinstance(previous_source, str) else None
     )
     current = state.get(value_key)
     if previous_source != filename and (
@@ -276,6 +277,67 @@ def scan_completed_results(
             issues.append(ResultIssue(path.name, str(error)))
     completed.sort(key=lambda result: (result.created_at, result.result_id), reverse=True)
     return tuple(completed), tuple(issues)
+
+
+def scan_result_metadata(
+    results_root: Path,
+) -> tuple[tuple[CompletedResult, ...], tuple[ResultIssue, ...]]:
+    """Mixed NiceGUI discovery: listing never audits payloads or archives."""
+    refuse_symlinks(results_root)
+    if not results_root.exists():
+        return (), ()
+    completed: list[CompletedResult] = []
+    issues: list[ResultIssue] = []
+    for path in sorted(results_root.iterdir()):
+        if path.name.startswith("."):
+            continue
+        try:
+            if path.is_symlink() or not path.is_dir():
+                raise ValueError("entry is not a regular directory")
+            metadata = _object(
+                json.loads(read_regular_bytes(path / "run_metadata.json")), "metadata"
+            )
+            schema = metadata.get("schema_version")
+            result_id = _string(metadata.get("result_id"), "result ID")
+            if not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?", result_id):
+                raise ValueError("unsafe result ID")
+            if path.name != result_id:
+                raise ValueError("result directory and result ID disagree")
+            created_at = _string(metadata.get("created_at"), "created_at")
+            validate_utc_timestamp(created_at)
+            if schema == GUIDE_RUN_SCHEMA:
+                validate_guide_metadata_identity(path, metadata)
+                workflow = "Guide design"
+            elif schema == HOMARM_RUN_SCHEMA:
+                _array(metadata.get("donors"), "donors")
+                workflow = "Homarm"
+            else:
+                raise ValueError("unsupported result metadata schema")
+            archive = _string(metadata.get("download_archive"), "archive name")
+            if archive != f"{result_id}.jbrowse.zip":
+                raise ValueError("result archive name disagrees with result ID")
+            completed.append(
+                CompletedResult(result_id, workflow, created_at, path, path / archive, metadata)
+            )
+        except (OSError, ValueError, KeyError) as error:
+            issues.append(ResultIssue(path.name, str(error)))
+    completed.sort(key=lambda result: (result.created_at, result.result_id), reverse=True)
+    return tuple(completed), tuple(issues)
+
+
+def validated_archive(results_root: Path, result_id: str) -> Path:
+    """Resolve by discovered identity and audit exactly the explicitly requested bundle."""
+    completed, _ = scan_result_metadata(results_root)
+    result = next((item for item in completed if item.result_id == result_id), None)
+    if result is None:
+        raise ValueError("choose a discovered completed result")
+    refuse_symlinks(result.directory)
+    if result.workflow == "Guide design":
+        validate_guide_result_tree(result.directory)
+    else:
+        validate_homarm_result_tree(result.directory)
+    refuse_symlinks(result.archive)
+    return result.archive
 
 
 def read_tsv_rows(path: Path) -> tuple[dict[str, str], ...]:

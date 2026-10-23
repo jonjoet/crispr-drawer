@@ -17,10 +17,17 @@ explicit terminal-hit/pair evidence, and genome-scale bundles. Milestone 5 adds 
 pages, completed-result downloads, browser acceptance, and the production Compose access model.
 
 The interface overhaul adds manual saved guide selections, reusable long/wide tables,
-and scaffold-based construct assembly through the library and CLI. Its separate NiceGUI picker
-opens completed results with a linked, zoomable guide track and table. The
+and scaffold-based construct assembly through the library and CLI. The full NiceGUI site now
+includes Home, Genomes, Guide Design, Guide Picker, Homarm and Completed Results, with a linked,
+zoomable guide track and table. Streamlit remains the default during Phase 3. The
 [overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work.
 See [the picker guide](docs/guide-picker.md) for launch, shared saves, drafts and downloads.
+
+To use the full NiceGUI site in the same service, stop the existing writable interface first,
+then use `docker compose -f compose.yaml -f compose.nicegui.yaml up --build -d app`.
+Keep the same project and existing mounts. Both search and picking run in this one container.
+The picker-only `compose.picker.yaml` remains available with read-only genome/result mounts.
+See [operations](docs/operations.md#full-nicegui-site-phase-3) before switching a deployment.
 
 ## Safety and scope
 
