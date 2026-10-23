@@ -11,6 +11,8 @@ The [Phase 2 plan](PHASE-2-PLAN.md) records the completed picker, real-browser a
 and independent implementation review. Sol implemented it; Astra closed both findings after fixes
 and returned **Ship Phase 2**. Phase 3 remains the port of
 search submission, Homarm, and genome management; its detailed plan and review come next.
+Start the next session with [the Phase 3 handoff](HANDOFF-2026-10-23-phase3.md), which records
+the subsequent live-test fixes, current verification scope, and remaining issues.
 This brief is the governing summary for the overhaul, including the user decisions recorded in
 handoff sections 3a–3c and the subsequent rulings below. It is not an implementation plan.
 Where it conflicts with the UI sections of `PROJECT_BRIEF.md` or `docs/architecture.md`, this brief
@@ -51,6 +53,7 @@ a general tool platform.
 | D14 | One target per array/construct; every construct has the same spacer count. | User ruling, 2026-10-22. Apply each target's guides to every requested compatible scaffold. |
 | D15 | N ordered scaffold FASTA sequences default to N−1 internal guide slots; independently allow a leading slot and a trailing slot. | User ruling, 2026-10-22: four sequences default to three guides, or four/five with one/both end slots. |
 | D16 | Picker discovery reads guide metadata only. Normal open/restore/reopen/save/export check only consumed result files; whole-tree/archive audits remain at publication or explicit audit. | User ruling, 2026-10-23: speed on network shares takes precedence over repeated audits of published bundles. Preserve consumed-file integrity, geometry, source identity and record concurrency; no cache or background validator. Supersedes earlier runtime full-audit wording in Phases 1–2. |
+| D17 | The new NiceGUI site should try to match the design of the existing Streamlit site. | User ruling, 2026-10-23. Inspect the running Streamlit pages when planning Phase 3; preserve familiar navigation, page organization, form grouping and visual hierarchy where practical. |
 
 ### Alternatives considered and rejected
 
