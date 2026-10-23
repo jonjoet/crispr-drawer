@@ -4,7 +4,7 @@ Date: 2026-10-19; updated 2026-10-23
 
 Branch: `interface-overhaul`, from `main` at `e74c1e302b571b6a6e507c27a894e26ffe192fc7`
 
-Status: Phases 0–2 complete. The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
+Status: Phases 0–3 complete. The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
 verification, and independent review closure. Sol implemented C1–C6; Astra reviewed the code and
 closed both findings after fixes. Opus review was blocked by a provider safeguard.
 The [Phase 2 plan](PHASE-2-PLAN.md) records the completed picker, real-browser acceptance,
@@ -19,10 +19,13 @@ findings with one final spool-isolation wording change, now applied. The user ac
 on 2026-10-23; gpt-6.1-sol implemented the full site and picker presentation. Fresh verification is
 recorded in the Phase 3 plan's implementation handoff. Both original reviewers examined the initial
 implementation; their upload/lifecycle and small compatibility/display findings are corrected.
-Fresh correction evidence is linked from the Phase 3 plan. Independent closure reviews from both
-reviewers and coordinator intent/parity review remain pending; Phase 3 is not yet review-closed.
-Start the next session with [the Phase 3 handoff](HANDOFF-2026-10-23-phase3.md), which records
-the subsequent live-test fixes, current verification scope, and remaining issues.
+Both reviewers cleared the corrected implementation at `90fe378` and the compact-picker layout
+at `96f641e`. The coordinator's fresh visual, navigation/state and single-container deployment
+check passed on that final application snapshot. Exact evidence and its commit-specific limits
+are recorded in the [Phase 3 plan's closure](PHASE-3-PLAN.md#implementation-closure-and-verification-scope).
+The full NiceGUI site runs search and picking in one container; Streamlit remains available and
+default until its planned Phase 4 retirement. Start the next session with that closure record.
+The earlier [Phase 3 handoff](HANDOFF-2026-10-23-phase3.md) remains historical planning context.
 This brief is the governing summary for the overhaul, including the user decisions recorded in
 handoff sections 3a–3c and the subsequent rulings below. It is not an implementation plan.
 Where it conflicts with the UI sections of `PROJECT_BRIEF.md` or `docs/architecture.md`, this brief

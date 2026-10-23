@@ -6,27 +6,78 @@ Author model: gpt-6-astra. Design advisor: claude-opus-5-5, high.
 
 Base examined: `3aba4603020953aed1dab8d59c18be4bb471bbd7`, branch `interface-overhaul`.
 
-Status: **implemented; initial code-review findings corrected; independent closure reviews pending**
-(2026-10-23), by gpt-6.1-sol.
+Status: **Phase 3 complete; both independent code reviews cleared and coordinator intent check passed**
+(2026-10-23). Implementation by gpt-6.1-sol; closure documentation by gpt-6-astra.
 The accepted plan's SHA-256 was `2fc1c12ae275b9b965a77729a1f0ae353854fd6ae8c4b434f0cb541090eababd`.
 The shared shell, all workflow pages, picker regrouping, upload/operation boundaries and full-site
 deployment are implemented. Fresh verification records commands, images, source hashes, outcomes
 and limitations in `/home/qbk/qbk-code/tmp/p3-impl-20261023/implementation/HANDOFF.md`.
-Independent code reviews by both original reviewers and coordinator intent/parity review remain
-required before declaring Phase 3 complete. Streamlit retirement remains Phase 4.
+Both original reviewers cleared the corrected code and final layout; the coordinator's fresh
+browser and deployment check also passed. Streamlit retirement remains Phase 4.
 Both original reviewers examined implementation `0a2ff77c0c9eb19b390a1ed9311f57b3448ac394`.
 Sol required transport-start replacement exclusion and exclusion through asynchronous result
 rendering. Opus recommended consumed-uploader clearing, picker-only link path preservation and
 accurate spool-lock errors. These corrections and the small stale-reset/results-warning fixes
 are implemented; fresh correction evidence and exact limits are recorded separately in
 `/home/qbk/qbk-code/tmp/p3-impl-20261023/review-fixes/HANDOFF.md`.
-Both reviewers must independently close the revised implementation before coordinator parity review.
+Both reviewers cleared corrections at `90fe37889ebbcfd516780de45bf4ae0e1b2b9cfd`.
+The coordinator then requested a narrower toolbar/spacing correction to fulfill the compact-picker
+intent. Both reviewers cleared that delta at `96f641e891f62dceee51b7e3ffaf0892af8ac239`,
+and the coordinator repeated the final visual and functional check on that exact packaged image.
 The [brief](BRIEF.md) governs, supplemented by the
 [Phase 3 handoff](HANDOFF-2026-10-23-phase3.md). Phase 3 ports the remaining workflows;
 Phase 4 retires Streamlit. The user's additional question is whether the picker can be
 redesigned during this work to make the whole site resemble the existing Streamlit interface.
 **Recommendation: yes. Include the picker's presentation and navigation in Phase 3, while
 preserving its library contracts and interaction semantics.** The user accepted this scope.
+
+## Implementation closure and verification scope
+
+Opus 5.5 high (`7ff71230-90fe-4a67-942c-d39724a0ba4f`) and Sol 6.1 xhigh fast
+(`11a29fc5-15fa-4683-8fe8-7d5701032e14`) independently reviewed code and evidence, made
+no edits, and returned **cleared**. No provider restriction occurred. Initial findings covered
+replacement uploads before multipart completion, asynchronous summary exclusion, consumed-upload
+display, picker-only query paths and spool-lock diagnostics; all were corrected with regressions.
+The final layout moves the desktop track from Y≈788 to Y≈498, with the full initial 330 px track
+visible at 1440/1024/768 widths. Accessible status/cap/actions and chart/selection state remain.
+
+Verification is deliberately scoped to each tested snapshot; these overlapping counts are not added:
+
+| Snapshot | Recorded checks |
+|---|---|
+| `0a2ff77` initial implementation | 249 passed, one opt-in live NCBI skip; real engines, all new workflows, original picker regressions, restart and deployment checks |
+| `90fe378` review corrections | 240 passed; nine affected browser recipes, including paused raw-HTTP replacement, delayed summaries, actual uploader clearing and picker-only reload; static/source/pin checks |
+| `96f641e` final layout | 48 focused tests; five picker/accessibility/zoom/selection browser suites; static/source/pin checks; both reviewers cleared the four-file delta |
+| `96f641e` coordinator check | Fresh packaged full-site browser and one-service Compose check; all 454 recorded source hashes matched; visual inspection at desktop/narrow widths |
+
+The coordinator checked all six routes, unsaved draft retention through Picker → Genomes → Picker,
+workflow scalar restoration, one scaffold editor and retained local state, unchanged chart
+instance/viewport, Locate without changing picks, mixed results/actions and no page overflow at
+1440/1024/768/720 CSS pixels. The final browser console was empty. One healthy service provides
+search and picking with four writable roots and the existing nonroot/read-only-root/cap-drop/
+loopback deployment controls. Scientific engines, library result/selection/export contracts and
+the chart renderer remain unchanged from the Phase 3 base. Only isolated copied test data was used;
+previews were stopped and retained. No deployment or merge is implied by this closure.
+
+Exact evidence and reproduction paths:
+
+- Initial implementation: `/home/qbk/qbk-code/tmp/p3-impl-20261023/implementation/handoff-final/HANDOFF.md`.
+- Corrections and old-fail/new-pass mapping: `/home/qbk/qbk-code/tmp/p3-impl-20261023/review-fixes/final/HANDOFF.md`.
+- Compact layout: `/home/qbk/qbk-code/tmp/p3-impl-20261023/compact-picker/final/HANDOFF.md`.
+- Code closure reviews: `/home/qbk/qbk-code/tmp/p3-impl-20261023/reviews/closure/OPUS-CLOSURE.json`
+  and `/home/qbk/qbk-code/tmp/p3-impl-20261023/reviews/closure/SOL-CLOSURE.json`.
+- Final delta reviews: `/home/qbk/qbk-code/tmp/p3-impl-20261023/reviews/layout/OPUS-FINAL.json`
+  and `/home/qbk/qbk-code/tmp/p3-impl-20261023/reviews/layout/SOL-FINAL.json`.
+- Coordinator: `/home/qbk/qbk-code/tmp/p3-impl-20261023/coordinator-final/VERIFICATION.md`,
+  with `RUN.txt`, `intent.mjs`, `intent.json`, `deployment-check.json`, `source-parity.json`,
+  `picker-1440.png` and `picker-768-responsive.png` in that same directory.
+
+Final tested runtime: `sha256:cc62c151cd87dbae6ea57c089f49926978dd52f3daff44f9cf96f989f4946c32`.
+Documentation-only closure commits after `96f641e` do not change the tested application.
+Live NCBI fetching, deployment/network-share timing and legacy KIM precision reruns were not
+performed. The deferred intermittent checkbox report is not claimed fixed. Optional disconnect
+upload retention, explicit-audit metadata-scan optimization and neutral target-button coloring
+remain nonblocking refinements; current behavior is documented and state is explicit in text.
 
 ## Observed starting point
 
@@ -364,8 +415,9 @@ Cross-cutting tests required before declaring Phase 3 complete:
   Keep live NCBI fetching opt-in; deterministic provider tests cover ordinary acceptance. Do not
   change established legacy KIM tolerances or claim deployment/network-share speed measurements.
 
-No implementation or test result is claimed by this plan. The design inventory has an empty
-browser-page-error log; that does not establish workflow correctness.
+The acceptance list above specifies requirements; actual implementation results and their tested
+snapshots are recorded in the closure section. The original design inventory's empty browser-page-error
+log alone does not establish workflow correctness.
 
 ## Review and unresolved choices
 
@@ -411,8 +463,8 @@ interface-overhaul pull request. Runtime
 upload behavior, async lifecycle and UI acceptance require fresh implementation checks; planning
 evidence below does not establish them. The two planning preview containers are stopped and retained.
 
-Review the sidebar placement/local picker tabs, the explicit archive-audit action, and the
-worker lifetime/reload rules before implementation. Selected-guide handoff into later tools,
+The sidebar placement/local picker tabs, the explicit archive-audit action, and the
+worker lifetime/reload rules were reviewed before implementation. Selected-guide handoff into later tools,
 automatic selection, box-select/spacing enforcement, queues, authentication, SLS and scientific
 changes remain out of scope. Do not reopen settled Phase 1/2 selection/export decisions.
 
