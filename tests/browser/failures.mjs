@@ -35,6 +35,7 @@ try {
     await page.getByText('Selection saved',{exact:true}).waitFor();
     await download(page,'Download selected table ZIP',`${dir}/downloads/partial.zip`);
     const before=await state(page);
+    await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
     await page.getByLabel('Name for next scaffold',{exact:true}).fill('../../escape');
     await upload(page,'Scaffold FASTA','../../escape.fa','>a\nA\n>b\nC\n>c\nG\n');
     await page.getByText(/genome ID must be 1-64 lowercase/).waitFor();
@@ -51,7 +52,7 @@ try {
     await page.getByText('incomplete assembly: target CGL_RS14600: 1/2 guides',{exact:true}).waitFor();
     assert(!downloaded);assert.deepEqual(await state(page),before);
     await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
-  await page.getByRole('radio',{name:'Imported table',exact:true}).click();
+    await page.getByRole('radio',{name:'Imported table',exact:true}).click();
     const lines=fs.readFileSync(process.env.TABLE_LONG,'utf8').trimEnd().split('\n');
     const ordinal=lines[0].split('\t').indexOf('guide_order');
     const row=lines[1].split('\t');row[ordinal]='9'.repeat(5000);lines[1]=row.join('\t');

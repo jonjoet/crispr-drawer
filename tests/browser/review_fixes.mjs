@@ -29,7 +29,6 @@ try {
   await page.getByText('scaffold-1 · 1 fragments · 0 slots',{exact:true}).waitFor();
   await page.getByRole('checkbox',{name:'Leading slot scaffold-1',exact:true}).click();
   await page.getByText('scaffold-1 · 1 fragments · 1 slots',{exact:true}).waitFor();
-  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
   fs.writeFileSync(request,'pause');
   await page.getByRole('button',{name:'Refresh results and records',exact:true}).click();
   for(let i=0;i<200&&!fs.existsSync(`${controls}/refresh-reached`);i++)await page.waitForTimeout(25);

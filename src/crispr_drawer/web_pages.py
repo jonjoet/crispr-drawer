@@ -353,6 +353,8 @@ async def render_genomes(registry: GenomeRegistry | None = None) -> WorkflowPage
                 if page.busy():
                     return
                 try:
+                    if not inspect_choice.value:
+                        raise InputValidationError("Choose a ready genome first")
                     manifest = await run.io_bound(registry.inspect, inspect_choice.value)
                     if manifest is None:
                         raise InputValidationError("Inspection interrupted")
@@ -551,9 +553,15 @@ async def render_homarm(
             ui.label(f"Completed {result.result_id}").classes("text-xl")
             data_table([dict(status.to_tsv()) for status in result.evidence.statuses])
             for status in result.evidence.statuses:
-                if status.compatible_count > 1 or status.compatible_count == 0:
+                if status.compatible_count > 1 or status.repetitive or status.compatible_count == 0:
+                    label = (
+                        "Ambiguous placement for"
+                        if status.compatible_count > 1 or status.repetitive
+                        else "No compatible pair for"
+                    )
                     ui.label(
-                        f"{status.donor_id}: {status.compatible_count} compatible alternatives; "
+                        f"{label} {status.donor_id}: "
+                        f"{status.compatible_count} compatible alternatives; "
                         f"{status.diagnostic}"
                     ).classes("text-amber-900")
             ui.label(

@@ -63,6 +63,8 @@ async def test_genome_upload_inventory_inspect_duplicate_invalid_and_fetch(user,
     registry, _, _ = services
     await user.open("/genomes")
     await user.should_see("No ready genomes")
+    user.find("Inspect genome").click()
+    await user.should_see("Choose a ready genome first")
     await upload(user, "Genome FASTA", "genome.fa", b">chr\nACGTACGT\n")
     set_value(user, "Genome ID", "sample")
     set_value(user, "Display name", "Sample genome")
