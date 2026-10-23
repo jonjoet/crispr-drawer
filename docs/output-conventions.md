@@ -55,3 +55,55 @@ use the frozen `1980-01-01T00:00:00` ZIP timestamp, and receive fixed `0644` per
 Linux resolver at `0755`. The archive is a deterministic transport wrapper over the validated result
 directory: `run_metadata.json` inventories and checksums every payload file except itself and the ZIP,
 whose members are independently checked byte-for-byte before publication.
+
+## Guide geometry source trace
+
+Source: vendored CHOPCHOP `a5638846852368ceb524241261fcfcf774942edf`,
+[`chopchop.py`](../vendor/chopchop/chopchop.py), plus applied
+[`0001-scoring.patch`](../vendor/chopchop/LOCAL_PATCHES/0001-scoring.patch).
+The modern adapter is [`guides.py`](../src/crispr_drawer/guides.py); the reader/geometry implementation
+is [`guide_results.py`](../src/crispr_drawer/guide_results.py). No vendor changes are part of Phase 1.
+
+- `main`, upstream line 2847, adds `len(args.PAM)` to the requested spacer size. The printed
+  interval therefore includes PAM and spacer; it is not just a spacer interval.
+- `eval_CPF1_sequence` (1787–1880) matches the PAM at the oriented prefix, generates reverse
+  complements for alignment, and retains the input-strand label in FASTA candidate names.
+- `eval_CRISPR_sequence` (1895–1988) matches a suffix PAM on the oriented guide, likewise reversing
+  alignment candidates while retaining strand labels. Reverse candidates match the complement
+  PAM at the target slice's prefix.
+- `Guide.__init__` (304–362) reads that strand, computes one-based `self.start` from the candidate
+  position, and sets `strandedGuideSeq` in guide orientation according to alignment flag. The
+  adapter's `_target_interval` subtracts one from the printed leftmost start and adds the full
+  printed sequence length. It does not reverse the sequence.
+- `Guide.__str__` and `Cpf1.__str__` print `strandedGuideSeq`. The local patch changes efficiency
+  formatting and selected scorers, not orientation or coordinates. Its KIM window uses the entire
+  oriented guide-plus-PAM; its Doench window explicitly separates the suffix PAM.
+- `main` prints `i+1` over each invocation's `sortedOutput` (3247–3265). The adapter invokes the
+  engine separately per target. Thus positive rank is unique per target within one result; it is
+  not stable between searches. GFF3 `guide-000001` IDs remain a separate positional export index.
+
+For the published interval `[s,e)` and recorded PAM length `p`:
+
+| Profile | Strand | PAM interval | Spacer interval | Oriented sequence split |
+|---|---|---|---|---|
+| cpf1 | + | `[s,s+p)` | `[s+p,e)` | prefix PAM, remaining spacer |
+| cpf1 | - | `[e-p,e)` | `[s,e-p)` | prefix PAM, remaining spacer |
+| cas9 | + | `[e-p,e)` | `[s,e-p)` | spacer, suffix PAM |
+| cas9 | - | `[s,s+p)` | `[s+p,e)` | spacer, suffix PAM |
+
+The reader checks each full sequence against the target slice (reverse-complemented for minus),
+recorded spacer length, and profile-compatible IUPAC PAM pattern. Returned PAM/spacer strings are
+already guide-oriented; assembly inserts the spacer directly. The unit tests use non-palindromic,
+hand-computed examples for all four cases and target edges; real-engine integration checks both
+profiles and strands. These coordinates refer to submitted targets, never whole-genome mappings.
+
+**Cut information is unavailable for both exposed profiles.** The supported argv selects
+`KIM_2018` or `DOENCH_2016` and never enables `--repairPredictions`. `resultCoords` records start,
+score, total guide length, and strand; the `cutcoords.json` path (3307–3336) adds rank/display tiers,
+not a cleavage offset. The separate inDelphi path (3171–3193) assumes a Cas9 cut three bases before
+the PAM for repair prediction, but is conditional on an option not exposed here. The local scoring
+patch defines scoring windows and unavailable-score reasons, not cleavage. Neither supported
+execution path provides a validated cut contract, including the staggered Cas12a event. Geometry
+therefore returns `cut_positions=None` and an explicit reason; consumers omit cut markers. No
+midpoint, conventional offset, or inferred stagger is substituted. Future supported cuts would use
+interbase positions, not intervals over bases.

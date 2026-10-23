@@ -28,7 +28,7 @@ def main() -> int:
         }
     ]
     mounts = {mount["target"]: mount for mount in app["volumes"]}
-    assert set(mounts) == {"/scratch", "/genomes", "/results"}
+    assert set(mounts) == {"/scratch", "/genomes", "/results", "/selections"}
     assert {mount["type"] for mount in mounts.values()} == {expected_mount_kind}
     assert all(not mount.get("read_only", False) for mount in mounts.values())
     rendered = json.dumps(config)
@@ -50,6 +50,7 @@ def main() -> int:
         "CRISPR_DRAWER_NCBI_TIMEOUT_SECONDS": "900",
         "CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA": "true",
         "CRISPR_DRAWER_RESULTS": "/results",
+        "CRISPR_DRAWER_SELECTIONS": "/selections",
         "CRISPR_DRAWER_SCRATCH": "/scratch",
     }
     tmpfs = set(app["tmpfs"])

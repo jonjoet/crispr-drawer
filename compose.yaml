@@ -20,6 +20,7 @@ services:
       CRISPR_DRAWER_SCRATCH: /scratch
       CRISPR_DRAWER_GENOMES: /genomes
       CRISPR_DRAWER_RESULTS: /results
+      CRISPR_DRAWER_SELECTIONS: /selections
       CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA: "${CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA:-true}"
       CRISPR_DRAWER_MAX_GENOME_RECORDS: "${CRISPR_DRAWER_MAX_GENOME_RECORDS:-10000}"
       CRISPR_DRAWER_MAX_GENOME_BASES: "${CRISPR_DRAWER_MAX_GENOME_BASES:-50000000}"
@@ -37,6 +38,7 @@ services:
       - ${CRISPR_DRAWER_SCRATCH_MOUNT:-scratch}:/scratch
       - ${CRISPR_DRAWER_GENOMES_MOUNT:-genomes}:/genomes
       - ${CRISPR_DRAWER_RESULTS_MOUNT:-results}:/results
+      - ${CRISPR_DRAWER_SELECTIONS_MOUNT:-selections}:/selections
     tmpfs:
       - /tmp:size=64m,uid=10001,gid=10001,mode=1770
       - /home/crispr:size=16m,uid=10001,gid=10001,mode=0700
@@ -46,3 +48,4 @@ volumes:
   scratch:
   genomes:
   results:
+  selections:

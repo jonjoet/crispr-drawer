@@ -3,7 +3,7 @@
 ## Production Compose and browser access
 
 The production configuration is one non-root service with a read-only root filesystem, all Linux
-capabilities dropped, no Docker socket, and three distinct writable mounts. Render the exact
+capabilities dropped, no Docker socket, and four distinct writable mounts. Render the exact
 configuration before starting it:
 
 ```bash
@@ -23,9 +23,11 @@ explicit host path without editing `compose.yaml`, for example in `.env`:
 CRISPR_DRAWER_SCRATCH_MOUNT=/fast/crispr-drawer/scratch
 CRISPR_DRAWER_GENOMES_MOUNT=/durable/crispr-drawer/genomes
 CRISPR_DRAWER_RESULTS_MOUNT=/durable/crispr-drawer/results
+CRISPR_DRAWER_SELECTIONS_MOUNT=/durable/crispr-drawer/selections
 ```
 
-The three resolved paths must be distinct. Scratch is disposable; genomes and results are durable
+The four resolved paths must be distinct and nonoverlapping. Scratch is disposable; genomes,
+results, and selections are durable
 and require backups. Ensure UID/GID `10001:10001` can write the selected paths before starting the
 service. Deployment-specific paths and published ports belong in the environment, never as local
 edits to the governed Compose file.
@@ -93,6 +95,7 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Named volume or host path mounted at `/scratch` for disposable work |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Named volume or host path mounted at `/genomes` for the durable genome registry |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Named volume or host path mounted at `/results` for durable completed runs |
+| `CRISPR_DRAWER_SELECTIONS_MOUNT` | `selections` | Named volume or host path mounted at `/selections` for mutable named guide selections |
 | `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve file metadata during durable publication; set `false` for SMB/CIFS mounts that reject those operations |
 | `CRISPR_DRAWER_VCS_REF` | `unknown` | Revision recorded in the image metadata during a Compose build |
 
@@ -124,7 +127,8 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 | `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Timeout for one complete multi-FASTA minimap2 alignment |
 
 The container-internal paths `CRISPR_DRAWER_SCRATCH=/scratch`,
-`CRISPR_DRAWER_GENOMES=/genomes`, and `CRISPR_DRAWER_RESULTS=/results` are fixed by the supported
+`CRISPR_DRAWER_GENOMES=/genomes`, `CRISPR_DRAWER_RESULTS=/results`, and
+`CRISPR_DRAWER_SELECTIONS=/selections` are fixed by the supported
 Compose wiring. Change their host storage locations with the corresponding `*_MOUNT` variables,
 not by changing the container paths. Internal executable paths and test-only switches are image
 development controls rather than supported production configuration.
@@ -158,11 +162,27 @@ remains downloadable from the Completed results page after a rerun or later brow
 
 ## Storage
 
-Back up the durable genome and result volumes. Scratch is intentionally disposable. Published
+Back up the durable genome, result, and selection volumes. Scratch is intentionally disposable. Published
 genome directories are immutable. Full checksum validation at `inspect` and point of use rejects a
 modified tree. The cheap `list` path checks manifest shape, inventory, and byte counts but does not
 rehash every artifact, so an equal-size mutation can remain listed while still being unusable. The
 CLI prints skipped-entry diagnostics to stderr; operators should investigate every such warning.
+
+Selections are shared mutable JSON records and require their source result bundles to reopen.
+Stop selection writers (normally stop the application) while taking a consistent backup. Back up
+the entire `/selections` root alongside results, including its persistent `.selections.lock`; do not
+unlink or replace that lock during live use. Selection storage requires atomic same-directory
+rename and working filesystem `flock` across every process using it. For a network filesystem,
+verify those semantics on the deployment mount before allowing concurrent edits; the metadata-copy
+compatibility flag does not change selection locking. UID/GID `10001:10001` needs read, create,
+write, and rename permission there. Restoring a selection without its matching source metadata
+checksum is rejected. Self-contained exported long/wide tables can instead be assembled without
+the source bundle, with provenance explicitly recording unverified source claims.
+
+The new CLI workflows are described in [guide selections](guide-selections.md). They do not run
+CHOPCHOP. Use a new output directory outside `/genomes` and `/results` for every export. A selection
+has one positive guide count applied separately to each target; partial picks can be saved and
+table-exported, while every selected target must reach that count for construct assembly.
 
 ## Staging cleanup
 

@@ -16,6 +16,10 @@ deterministic ZIP downloads. Milestone 4 implements complete-donor Homarm with p
 explicit terminal-hit/pair evidence, and genome-scale bundles. Milestone 5 adds the thin Streamlit
 pages, completed-result downloads, browser acceptance, and the production Compose access model.
 
+The interface overhaul's Phase 1 adds manual saved guide selections, reusable long/wide tables,
+and scaffold-based construct assembly through the library and CLI. The
+[overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work; graphical picking is Phase 2.
+
 ## Safety and scope
 
 - Supported scale: bacterial and yeast genomes. Large-eukaryote indexing is out of scope.
@@ -40,7 +44,7 @@ utils/                    standalone helpers, e.g. sample_gene_fasta.py (random 
                           targets from a genome FASTA + GFF3, for test inputs)
 docs/                     architecture, formats, operations, and provenance
 Dockerfile                reproducible non-root application/test image
-compose.yaml              one application service and three storage volumes
+compose.yaml              one application service and four storage volumes
 ```
 
 ## Docker development
@@ -89,6 +93,7 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_SCRATCH` | `/scratch` | Disposable uploads and working data |
 | `CRISPR_DRAWER_GENOMES` | `/genomes` | Durable immutable genome registry |
 | `CRISPR_DRAWER_RESULTS` | `/results` | Durable completed result bundles |
+| `CRISPR_DRAWER_SELECTIONS` | `/selections` | Durable mutable guide selections, resolved only for selection operations when omitted |
 | `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum uploaded FASTA records |
 | `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total uploaded genome bases |
 | `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded file or fetched package/selected member |
@@ -106,6 +111,7 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Compose named volume or deployment host path mounted at `/scratch` |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Compose named volume or deployment host path mounted at `/genomes` |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Compose named volume or deployment host path mounted at `/results` |
+| `CRISPR_DRAWER_SELECTIONS_MOUNT` | `selections` | Compose named volume or deployment host path mounted at `/selections` |
 | `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve modes/timestamps/extended attributes during publication; set `false` for SMB/CIFS compatibility |
 
 The unified upload-side CLI is available inside the container:
@@ -122,7 +128,24 @@ crispr-drawer guides design --targets /scratch/target.fa --annotation /scratch/t
   --genome-id example --enzyme cpf1
 crispr-drawer homarm check --donors /scratch/donors.fa --genome-id example \
   --output-name example-homarm
+crispr-drawer guides selection save --result-id example-guides --name "Manual picks" \
+  --max-guides-per-target 2 --guide-id target-a/1 --guide-id target-a/4
+# Use the returned selection_id below; output directories must be new.
+crispr-drawer guides selection inspect SELECTION_ID
+crispr-drawer guides selection export SELECTION_ID --layout long --output-dir /scratch/picks-long
+crispr-drawer guides assemble --selection-id SELECTION_ID \
+  --scaffold cassette=/scratch/scaffold.fasta --output-dir /scratch/constructs
+crispr-drawer guides assemble --selection-table /scratch/picks-long/selected-guides.tsv \
+  --scaffold alternative=/scratch/alternative.fasta --leading-slot alternative \
+  --output-dir /scratch/reassembled
 ```
+
+The common guide count is a cap on each target independently. Partial and empty selections can
+be saved and table-exported; constructs require exactly that count for every selected target and
+every scaffold's effective slots. N FASTA fragments give N−1 internal slots, with independent
+`--leading-slot NAME` and `--trailing-slot NAME` additions. Sequences inserted into constructs are
+profile-derived spacers with PAM excluded. [Guide selections](docs/guide-selections.md) documents
+the JSON/table formats, source claims on imports, library API, and runnable small examples.
 
 `genome fetch` accepts one exact versioned `GCF_` or `GCA_` assembly accession. It retains the NCBI
 data report, catalog, package checksums, original FASTA/GFF3, download logs, and package checksum

@@ -29,6 +29,21 @@ of process-level egress isolation between accession retrieval and the legacy eng
 - `/scratch`: fast, disposable uploads, downloads, unpacking, tool temporary files, and active runs.
 - `/genomes`: durable, immutable normalized inputs, indexes, manifests, and short-lived `.staging`.
 - `/results`: durable completed guide/Homarm artifacts and short-lived `.staging`.
+- `/selections`: durable mutable named guide-selection JSON, separate from immutable bundles.
+
+Selection operations resolve and validate the optional fourth root only when needed. Explicitly
+configured roots must all be distinct and nonoverlapping. Existing three-root library callers keep
+working even when an unused default `/selections` would overlap their roots. Selections bind to an
+exact result ID and metadata checksum. Every write locks the persistent `.selections.lock` inode,
+compares the caller's loaded-record checksum, and atomically replaces the JSON from a same-directory
+temporary file. Stale updates fail without overwriting newer state. Stop writers for a consistent
+backup of mutable selection records; retain the lock file and never replace it during live use.
+
+`guide_results.py` validates and reads completed bundles; `selections.py` owns manual selection
+state and persistence. `selection_exports.py` owns source-ordered tables and strict long/wide
+imports; `constructs.py` interleaves profile-derived spacers and ordered FASTA fragments. Imported
+tables carry unverified source claims and cannot create a verified saved selection. The CLI is a
+thin adapter to these functions. See [guide selections](guide-selections.md).
 
 Expensive work completes in scratch. Publication then creates `.staging/<id>` on the destination
 volume, copies the final artifact set, verifies copied checksums, and atomically renames it to a

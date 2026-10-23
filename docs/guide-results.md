@@ -1,5 +1,9 @@
 # Guide-result bundle contract
 
+Completed guide bundles can be reopened without rerunning searches using
+`guide_results.load_guide_result`. [Guide selections](guide-selections.md) documents canonical
+result-scoped guide IDs, separate saved records, selected tables, and construct assembly.
+
 A successful `guides design` call publishes one immutable `/results/<result-id>/` directory only
 after its copied staging tree validates. The result ID is a 1–64 character lowercase stable ID; an
 existing final directory is never replaced.

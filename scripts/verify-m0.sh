@@ -24,6 +24,7 @@ CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0 \
 CRISPR_DRAWER_SCRATCH_MOUNT=/srv/crispr-drawer/scratch \
 CRISPR_DRAWER_GENOMES_MOUNT=/srv/crispr-drawer/genomes \
 CRISPR_DRAWER_RESULTS_MOUNT=/srv/crispr-drawer/results \
+CRISPR_DRAWER_SELECTIONS_MOUNT=/srv/crispr-drawer/selections \
     docker compose config --format json \
     | docker run --rm -i --entrypoint python3 "${image_name}" \
         tests/container/compose_contract.py 0.0.0.0 bind

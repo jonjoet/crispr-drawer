@@ -8,11 +8,19 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from crispr_drawer import __version__
-from crispr_drawer.errors import CrisprDrawerError
+from crispr_drawer.config import ConfigurationError, StorageConfig
+from crispr_drawer.constructs import assemble_constructs, read_scaffold
+from crispr_drawer.errors import CrisprDrawerError, InputValidationError
 from crispr_drawer.genomes import GenomeRegistry
 from crispr_drawer.guide_exports import GuideWorkflow
 from crispr_drawer.guides import PROFILES, GuideParameters
 from crispr_drawer.homarm import HomarmWorkflow
+from crispr_drawer.selection_exports import (
+    export_selection,
+    import_selection_table,
+    selection_table,
+)
+from crispr_drawer.selections import GuideSelection, SelectionStore
 from crispr_drawer.serialization import JsonValue, TsvScalar, canonical_json_bytes, stable_tsv_bytes
 
 Handler = Callable[[argparse.Namespace], int]
@@ -72,6 +80,36 @@ def build_parser() -> argparse.ArgumentParser:
     design.add_argument("--max-mismatches", type=int)
     design.add_argument("--scoring-method", choices=("KIM_2018", "DOENCH_2016"))
     design.set_defaults(handler=_guides_design)
+
+    selection = guides_commands.add_parser(
+        "selection", help="save and export manual guide selections"
+    )
+    selections = selection.add_subparsers(dest="selection_command", metavar="COMMAND")
+    save = selections.add_parser("save", help="create a named selection, including an empty set")
+    save.add_argument("--result-id", required=True)
+    save.add_argument("--name", required=True)
+    save.add_argument("--max-guides-per-target", required=True, type=int)
+    save.add_argument("--guide-id", action="append", default=[])
+    save.set_defaults(handler=_selection_save)
+    inspect_selection = selections.add_parser("inspect", help="validate and reopen a selection")
+    inspect_selection.add_argument("selection_id")
+    inspect_selection.set_defaults(handler=_selection_inspect)
+    export = selections.add_parser("export", help="export selected guides in source order")
+    export.add_argument("selection_id")
+    export.add_argument("--layout", choices=("original", "long", "wide"), required=True)
+    export.add_argument("--output-dir", required=True, type=Path)
+    export.set_defaults(handler=_selection_export)
+    assemble = guides_commands.add_parser(
+        "assemble", help="assemble spacers into named FASTA scaffolds"
+    )
+    source = assemble.add_mutually_exclusive_group(required=True)
+    source.add_argument("--selection-id")
+    source.add_argument("--selection-table", type=Path)
+    assemble.add_argument("--scaffold", action="append", required=True, metavar="NAME=FILE")
+    assemble.add_argument("--leading-slot", action="append", default=[], metavar="NAME")
+    assemble.add_argument("--trailing-slot", action="append", default=[], metavar="NAME")
+    assemble.add_argument("--output-dir", required=True, type=Path)
+    assemble.set_defaults(handler=_guides_assemble)
 
     homarm = domains.add_parser("homarm", help="check complete donor terminal placements")
     homarm_commands = homarm.add_subparsers(dest="command", metavar="COMMAND")
@@ -215,6 +253,57 @@ def _homarm_check(args: argparse.Namespace) -> int:
         "total_donors": len(run.evidence.statuses),
     }
     sys.stdout.buffer.write(canonical_json_bytes(value))
+    return 0
+
+
+def _selection_storage() -> StorageConfig:
+    try:
+        return StorageConfig.from_environment()
+    except ConfigurationError as error:
+        raise InputValidationError(str(error)) from error
+
+
+def _selection_save(args: argparse.Namespace) -> int:
+    store = SelectionStore(_selection_storage())
+    result = store.result(args.result_id)
+    selection = GuideSelection.create(result, args.name, args.max_guides_per_target,
+                                      tuple(args.guide_id))
+    loaded = store.save(selection)
+    sys.stdout.buffer.write(canonical_json_bytes(loaded.selection.to_json()))
+    return 0
+
+
+def _selection_inspect(args: argparse.Namespace) -> int:
+    loaded = SelectionStore(_selection_storage()).load(args.selection_id)
+    sys.stdout.buffer.write(canonical_json_bytes(loaded.selection.to_json()))
+    return 0
+
+
+def _selection_export(args: argparse.Namespace) -> int:
+    storage = _selection_storage()
+    loaded = SelectionStore(storage).load(args.selection_id)
+    path = export_selection(loaded, args.layout, args.output_dir, storage)
+    sys.stdout.buffer.write(canonical_json_bytes({"export_directory": str(path)}))
+    return 0
+
+
+def _guides_assemble(args: argparse.Namespace) -> int:
+    storage = _selection_storage()
+    table = (selection_table(SelectionStore(storage).load(args.selection_id))
+             if args.selection_id else import_selection_table(args.selection_table))
+    paths: dict[str, Path] = {}
+    for value in args.scaffold:
+        name, separator, filename = value.partition("=")
+        if not separator or not filename or name in paths:
+            raise InputValidationError("scaffolds must have unique NAME=FILE assignments")
+        paths[name] = Path(filename)
+    leading, trailing = set(args.leading_slot), set(args.trailing_slot)
+    if (leading | trailing) - paths.keys():
+        raise InputValidationError("end-slot option refers to an unknown scaffold name")
+    scaffolds = tuple(read_scaffold(path, name, leading_slot=name in leading,
+                                   trailing_slot=name in trailing) for name, path in paths.items())
+    path = assemble_constructs(table, scaffolds, args.output_dir, storage)
+    sys.stdout.buffer.write(canonical_json_bytes({"export_directory": str(path)}))
     return 0
 
 

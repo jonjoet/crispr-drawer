@@ -45,8 +45,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN groupadd --gid 10001 crispr \
     && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin crispr \
-    && mkdir -p /app /scratch /genomes /results /opt/chopchop \
-    && chown -R 10001:10001 /app /scratch /genomes /results
+    && mkdir -p /app /scratch /genomes /results /selections /opt/chopchop \
+    && chown -R 10001:10001 /app /scratch /genomes /results /selections
 
 WORKDIR /app
 

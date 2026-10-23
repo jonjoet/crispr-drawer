@@ -7,9 +7,9 @@ Author model: gpt-6-astra
 Base examined: `6bbb516dffaafc448b578fd62241958a50fed3f5`, branch `interface-overhaul`,
 plus the accompanying uncommitted updates to `BRIEF.md`.
 
-Status: ready for Phase 1 implementation. Sol's second review (Ponytail FULL) confirmed the earlier
-corrections and found one nonblocking restriction; its removal was authorized by the user and is
-incorporated below. Opus review was blocked. No implementation has started.
+Status: Phase 1 implemented and independently reviewed; both implementation findings are fixed
+and closed. See the completion record below for exact evidence and verification limits.
+Opus review was blocked; the authorized Astra fallback returned **Ship Phase 1**.
 `BRIEF.md` governs. Details called
 proposals below are planning choices, not additional user rulings. Independent review is required
 before implementation. The user selected two independent reviewers: Opus 5.5 high and
@@ -426,4 +426,44 @@ On 2026-10-23 the user authorized the fix: accept one or more nonempty fragments
 effective-slot matching, and add single-fragment acceptance cases. Those changes are incorporated
 above; this final targeted correction has not had a third independent review. No known planning
 blocker remains. Implementation must still establish the source trace and pass the listed tests.
-No test execution or new Phase 0 measurements are claimed by this document.
+The planning reviews above did not execute tests or produce new Phase 0 measurements.
+
+## Implementation completion — 2026-10-23
+
+Sol (`gpt-6.1-sol`, xhigh, fast, Ponytail FULL), agent
+`e9af19ef-3f09-422d-9656-a8874096c77a`, implemented C1–C6 over plan commit
+`e82edeb048e76b7787103828b591554e58586f84`. The implementation includes the library, CLI,
+documentation/examples, durable selection storage, and tests. Phase 2 UI work has not started.
+
+New Opus 5.5 high reviewer `58f5b69e-3c54-42e1-a05d-7b385ccae3f8` was blocked by a provider
+safeguard and produced no review. Authorized fallback Astra (`gpt-6-astra`, xhigh), agent
+`5c59f426-1638-4180-ab7a-e810e0be0186`, reviewed all 24 changed/new files and found two defects:
+a backward clock adjustment could persist an unreadable selection, and oversized imported
+integers could escape domain-error handling. Sol fixed both and added three regression cases;
+Astra's closure verdict was **Ship Phase 1**, with no remaining findings.
+
+Exact handoffs and review reports:
+
+- Initial implementation and real-data acceptance:
+  `/home/qbk/qbk-code/tmp/crispr-phase1-implementation-20261023T003700Z/final-after-env-fix/ACCEPTANCE.md`
+- Independent implementation review:
+  `/home/qbk/qbk-code/tmp/crispr-phase1-code-review-20261023T005158Z/ASTRA-REVIEW.md`
+- Final corrected implementation, image identity, and all check paths:
+  `/home/qbk/qbk-code/tmp/crispr-phase1-review-fixes-20261023T010146Z/HANDOFF.txt`
+- Corrected source inventory:
+  `/home/qbk/qbk-code/tmp/crispr-phase1-review-fixes-20261023T010146Z/source-corrected-hashes.json`
+- Independent closure review:
+  `/home/qbk/qbk-code/tmp/crispr-phase1-code-review-20261023T005158Z/closure/ASTRA-CLOSURE-REVIEW.md`
+
+Corrected application code passed 181 tests; the opt-in NCBI test was skipped and the UID-specific
+test passed separately. A later test-only lint cleanup was followed by all three regression cases,
+Ruff, and mypy on the final image. Application hashes match between the full-suite and final images.
+Earlier real-data, Compose/security, and engine-geometry checks apply to the pre-fix snapshot;
+they were not rerun or relabelled as fresh evidence of the corrected tree. Two legacy KIM precision
+failures reproduce identically on the unchanged base; no scientific code or tolerances changed.
+
+These artifacts record a dirty tree over `e82edeb`, not a later commit. The coordinator checked
+all 402 corrected source hashes before preparing the implementation commit; the only subsequent
+changes were these completion notes in this plan and `BRIEF.md`. No new runtime verification is
+claimed for those documentation-only changes. Preserve the source inventories when interpreting
+the historical evidence. The next task is a separate Phase 2 plan and review.
