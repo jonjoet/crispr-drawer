@@ -151,6 +151,10 @@ It checks both table layouts and independent single-fragment leading/trailing sl
 test builders (`PYTHONPATH=/app/tests/unit`); `performance.mjs` measures real and synthetic tracks,
 toggle round-trips, frame timings and partial-message sizes. It distinguishes synthetic geometry
 from biological acceptance. `gate_app.py`/`gate.mjs` retain the original minimal render proof.
+`zoom.mjs` uses the same real-result picker and environment variables as `acceptance.mjs`.
+It checks that base letters disappear after Reset view, wheel zoom-out and a narrower browser
+window, reappear on zoom-in, and leave guide selection unchanged. It retains screenshots and
+`zoom.json` with expected and rendered letter/arrow counts for each transition.
 
 For deterministic reload races, launch `python3 tests/browser/race_app.py --host 0.0.0.0 --port 8501`
 from the same test image with `PICKER_TEST_CONTROLS=/controls` and a writable fresh control-directory

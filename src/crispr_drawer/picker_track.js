@@ -28,7 +28,8 @@ window.crisprTrack = {
   },
   letters(p,a,sequence) {
     const origin=a.coord([0,0]), width=Math.abs(a.size([1,0])[0]);
-    if (width < 12) return {type:'group',children:[]};
+    // An empty group retains its old children in ECharts; omit it to remove them.
+    if (width < 12) return;
     const start=Math.max(0,Math.floor((p.coordSys.x-origin[0])/width)-1);
     const end=Math.min(sequence.length,Math.ceil((p.coordSys.x+p.coordSys.width-origin[0])/width)+1);
     const children=[];
