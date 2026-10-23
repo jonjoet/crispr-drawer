@@ -377,8 +377,8 @@ async def render_genomes(registry: GenomeRegistry | None = None) -> WorkflowPage
                     if page.owns():
                         detail.clear()
                         with detail:
-                            ui.json_editor({"content": {"json": manifest.to_json()}}).props(
-                                "read-only"
+                            ui.json_editor(
+                                {"content": {"json": manifest.to_json()}, "readOnly": True}
                             )
                 except (CrisprDrawerError, OSError, ValueError) as error:
                     page.status.set_text(str(error))
@@ -613,7 +613,7 @@ async def render_results() -> None:
         result = results.get(choice.value)
         if result:
             with detail:
-                ui.json_editor({"content": {"json": dict(result.metadata)}}).props("read-only")
+                ui.json_editor({"content": {"json": dict(result.metadata)}, "readOnly": True})
                 if result.workflow == "Guide design":
                     ui.link("Open in Guide Picker", f"/picker?result={quote(result.result_id)}")
                 archive_action(storage, result.result_id)
