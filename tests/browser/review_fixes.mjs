@@ -21,14 +21,15 @@ async function lateEdit(name,value) {
 try {
   await page.goto(process.env.PICKER_URL);
   await page.getByText('0 completed guide results.',{exact:false}).waitFor();
-  await page.getByRole('tab',{name:'Assemble from table',exact:true}).click();
+  await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+  await page.getByRole('radio',{name:'Imported table',exact:true}).click();
   await upload(page,'Selection table (20 MB)','one-guide.tsv',fs.readFileSync(new URL('one-guide.tsv',source)));
   await page.getByText('Selection table ready; picker draft unchanged',{exact:true}).waitFor();
   await upload(page,'Scaffold FASTA','single.fa','>body\nGATTACA\n');
   await page.getByText('scaffold-1 · 1 fragments · 0 slots',{exact:true}).waitFor();
   await page.getByRole('checkbox',{name:'Leading slot scaffold-1',exact:true}).click();
   await page.getByText('scaffold-1 · 1 fragments · 1 slots',{exact:true}).waitFor();
-  await page.getByRole('tab',{name:'Completed guides',exact:true}).click();
+  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
   fs.writeFileSync(request,'pause');
   await page.getByRole('button',{name:'Refresh results and records',exact:true}).click();
   for(let i=0;i<200&&!fs.existsSync(`${controls}/refresh-reached`);i++)await page.waitForTimeout(25);
@@ -47,7 +48,8 @@ try {
   fs.writeFileSync(request,'release');
   await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Refresh results and records')?.disabled===false);
   report.afterBusyFlags=await flags();
-  await page.getByRole('tab',{name:'Assemble from table',exact:true}).click();
+  await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+  await page.getByRole('radio',{name:'Imported table',exact:true}).click();
   await download(page,'Build imported-table constructs ZIP',`${dir}/busy-constructs.zip`);
   // Legitimate edits after the worker completes must affect both display and output.
   if(!(await flags()).leading)await leading.click();

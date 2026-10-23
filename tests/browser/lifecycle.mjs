@@ -30,6 +30,11 @@ try {
   assert(!await page.getByRole('button',{name:'Prepare and publish uploaded genome',exact:true}).isEnabled());
   await duplicate.close();
   assert(!await page.getByRole('button',{name:'Prepare and publish uploaded genome',exact:true}).isEnabled());
+  const uploaderBefore=await page.locator('.q-uploader').first().evaluate(el=>getElement(Number(el.id.slice(1))).$props.url);
+  await context.setOffline(true);await page.waitForTimeout(300);await context.setOffline(false);
+  await page.waitForFunction(old=>{const node=document.querySelector('.q-uploader');return node && getElement(Number(node.id.slice(1))).$props.url!==old;},uploaderBefore);
+  await page.getByText('Work is active in this tab').waitFor();
+  assert(!await page.getByRole('button',{name:'Prepare and publish uploaded genome',exact:true}).isEnabled());
   await page.goto(base+'/guides');
   await page.getByText('Work is active in this tab').waitFor();
   assert(!await page.getByRole('button',{name:'Design guides',exact:true}).isEnabled());
@@ -53,5 +58,5 @@ try {
   const check=await context.newPage();await check.goto(base+'/genomes');
   await check.getByText('Disconnect test',{exact:true}).waitFor();
   assert(!t.logs.some(l=>l.type==='pageerror'));
-  fs.writeFileSync(dir+'/lifecycle.json',JSON.stringify({reload:true,copiedTab:true,navigation:true,disconnect:true}));
+  fs.writeFileSync(dir+'/lifecycle.json',JSON.stringify({reload:true,reconnect:true,copiedTab:true,navigation:true,disconnect:true}));
 } finally {await t.close();}

@@ -215,3 +215,15 @@ to the valid copy. It checks plain-text rendering, rejected uploads/paths, empty
 and incomplete construct refusal. It writes the saved record ID to `failures.json`. Restart that
 picker and run it again with `REOPEN_SELECTION_ID` to verify durable reopen independently of a tab
 draft. Keep these deliberately bad fixtures separate from normal results and hash them before/after.
+
+Full-site verification adds `site.mjs` (real genome/search/picker/Homarm/download flow, retained
+local tabs, desktop/narrow layout), `links.mjs` (one-shot result links, saved/dirty draft identity,
+Keep/Discard, invalid IDs and browser history), `uploads.mjs` (real HTTP framing and byte limits),
+and `lifecycle.mjs` (reload, reconnection, copied-tab ownership, navigation and disconnect).
+All require `RUN_DIR` with `RUN.txt`, `SITE_URL`, and the installed browser configuration described
+above. `site.mjs` reads synthetic `genome.fa`, `targets.fa`, `annotation.gff3` and `donors.fa` from
+`../inputs` relative to its evidence directory; `TEST_SUFFIX` distinguishes repeated publications.
+`upload_app.py` instruments the pinned parser/framework spool, and `lifecycle_app.py` delays a
+deterministic provider using `/evidence` marker files. These are test-only entrypoints, never
+production features. Give each its own scratch/genomes/results/selections and retained `/evidence`.
+Run the two NiceGUI user-fixture modules separately from ordinary unit and engine integration tests.

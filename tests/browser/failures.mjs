@@ -46,10 +46,12 @@ try {
     await upload(page,'Scaffold FASTA','valid.fa','>a\nA\n>b\nC\n>c\nG\n');
     await page.getByText('valid · 3 fragments · 2 slots',{exact:true}).waitFor();
     let downloaded=false;page.on('download',()=>{downloaded=true;});
-    await page.getByRole('button',{name:'Build saved-selection constructs ZIP',exact:true}).click();
+    await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+    await page.getByRole('button',{name:'Build constructs ZIP',exact:true}).click();
     await page.getByText('incomplete assembly: target CGL_RS14600: 1/2 guides',{exact:true}).waitFor();
     assert(!downloaded);assert.deepEqual(await state(page),before);
-    await page.getByRole('tab',{name:'Assemble from table',exact:true}).click();
+    await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+  await page.getByRole('radio',{name:'Imported table',exact:true}).click();
     const lines=fs.readFileSync(process.env.TABLE_LONG,'utf8').trimEnd().split('\n');
     const ordinal=lines[0].split('\t').indexOf('guide_order');
     const row=lines[1].split('\t');row[ordinal]='9'.repeat(5000);lines[1]=row.join('\t');

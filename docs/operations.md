@@ -331,7 +331,8 @@ the same picker path. **Validate and download ZIP** explicitly audits only the c
 using NiceGUI's built-in file download. Normal picking retains the minimal consumed-file checks.
 
 Long operations run synchronously in I/O threads. Reload excludes duplicate submission in the
-owning framework tab while its worker remains active. Copied tabs receive no upload handles or
+owning framework tab while its worker remains active. Reconnection after page release reloads the
+page to restore that state, without resubmitting work. Copied tabs receive no upload handles or
 ownership of that operation. Disconnect does not cancel a running thread: work may finish while
 the server lives. Restart loses volatile drafts/operations and does not resume work; inspect durable
 Completed Results before resubmitting. Scalar form choices survive page changes within the running

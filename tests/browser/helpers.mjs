@@ -39,6 +39,7 @@ export async function waitIds(page,ids) {
   },ids);
 }
 export async function chart(page,fn,arg) {
+  await page.locator('.picker-track').waitFor({state:'attached'});
   return page.evaluate(({fn,arg})=>{
     const node=document.querySelector('.picker-track');
     const c=getElement(Number(node.id.slice(1))).chart;
@@ -46,6 +47,7 @@ export async function chart(page,fn,arg) {
   },{fn:fn.toString(),arg});
 }
 export async function grid(page,fn,arg) {
+  await page.locator('.picker-grid').waitFor({state:'attached'});
   return page.evaluate(({fn,arg})=>{
     const node=document.querySelector('.picker-grid');
     const api=getElement(Number(node.id.slice(1))).api;
@@ -78,7 +80,7 @@ export async function checkbox(page,id) {
   await grid(page,(api,id)=>api.ensureNodeVisible(api.getRowNode(id),'middle'),id);
   const cell=page.locator(`.ag-row[row-id="${id}"] .ag-cell[col-id="selected"]`);
   await cell.scrollIntoViewIfNeeded();
-  await cell.click();
+  await cell.locator('input[type=checkbox]').click();
 }
 export async function download(page,button,path) {
   if(button==='Download selected table ZIP') await page.getByRole('tab',{name:'Review & export',exact:true}).click();

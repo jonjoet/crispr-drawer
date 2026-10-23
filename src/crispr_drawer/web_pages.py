@@ -62,6 +62,7 @@ class WorkflowPage:
         )
         self.output = ui.column().classes("w-full")
         self.client.on_disconnect(self.release)
+        self.client.on_connect(self.reconnect)
         self.client.on_delete(self.release)
         self.timer = ui.timer(0.25, self.poll)
         self.poll()
@@ -164,6 +165,11 @@ class WorkflowPage:
         if operation:
             self.status.set_text(operation.progress + " · Work is active in this tab")
         self.warn()
+
+    def reconnect(self) -> None:
+        if not self.active:
+            # Recreate released page-local inputs and restore the live operation; never resubmit.
+            self.client.run_javascript("location.reload()")
 
     def release(self) -> None:
         if not self.active:

@@ -62,8 +62,12 @@ try {
   const viewport=await chart(page,c=>c.getOption().dataZoom.map(d=>[d.startValue,d.endValue]));
   await page.getByRole('tab',{name:'Review & export',exact:true}).click();
   await download(page,'Download selected table ZIP',dir+'/selected-table.zip');
+  await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
+  assert.deepEqual(await chart(page,c=>c.getOption().dataZoom.map(d=>[d.startValue,d.endValue])),viewport);
+  await page.getByRole('tab',{name:'Review & export',exact:true}).click();
   await page.getByRole('button',{name:'Locate '+picked[0],exact:true}).click();
   await page.getByRole('tab',{name:'Pick guides',exact:true}).waitFor();
+  await page.waitForSelector('.picker-grid .ag-row[row-id^="alpha/"]');
   assert(await grid(page,api=>!!api.getRowNode('alpha/'+api.getDisplayedRowAtIndex(0).data.rank)));
   await page.reload();await page.locator('.picker-grid').waitFor();
   await waitIds(page,picked);const restored=await state(page);
@@ -106,6 +110,7 @@ try {
   await page.getByRole('link',{name:'Open in Guide Picker',exact:true}).waitFor();
   await download(page,'Validate and download ZIP',dir+'/guide-result.zip');
   await select(page,'Completed result','browser-homarm-'+suffix);
+  await page.getByRole('link',{name:'Open in Guide Picker',exact:true}).waitFor({state:'detached'});
   assert.equal(await page.getByRole('link',{name:'Open in Guide Picker',exact:true}).count(),0);
   await page.screenshot({path:dir+'/results.png',fullPage:true});
   assert(!t.logs.some(l=>l.type==='pageerror'),JSON.stringify(t.logs));

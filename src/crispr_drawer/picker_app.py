@@ -70,6 +70,7 @@ class PickerPage:
         self.controller = controller
         self.storage = controller.store.storage
         self.working = False
+        self.active = True
         self.discovered: set[str] = set()
         self.chart: ui.echart | None = None
         self.grid: ui.aggrid | None = None
@@ -243,8 +244,10 @@ class PickerPage:
         elif selection is not None:
             for scaffold, _ in self.scaffolds:
                 if scaffold.slot_count != selection.max_guides_per_target:
-                    reasons.append(f"{scaffold.scaffold_id}: {scaffold.slot_count}/"
-                                   f"{selection.max_guides_per_target} slots")
+                    reasons.append(
+                        f"{scaffold.scaffold_id}: {scaffold.slot_count}/"
+                        f"{selection.max_guides_per_target} slots"
+                    )
         self.budget_label.set_text(
             "; ".join(reasons) or "Ready to validate and build saved constructs"
         )
@@ -919,12 +922,19 @@ async def render_picker(result: str | None = None) -> None:
     page = PickerPage(controller)
 
     def release_page() -> None:
+        page.active = False
         if controller.owns_tab():
             controller.tab["picker_owner"] = ""
         page.scaffolds.clear()
         page.imported = None
 
     client.on_disconnect(release_page)
+
+    def reconnect_page() -> None:
+        if not page.active:
+            client.run_javascript("location.reload()")
+
+    client.on_connect(reconnect_page)
     client.content.clear()
     page.build()
     try:

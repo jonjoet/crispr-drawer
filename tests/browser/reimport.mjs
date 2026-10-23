@@ -8,7 +8,8 @@ fs.mkdirSync(`${dir}/downloads`,{recursive:true});
 try {
   await page.goto(process.env.PICKER_URL || 'http://127.0.0.1:8504');
   await page.getByText('0 completed guide results.',{exact:false}).waitFor();
-  await page.getByRole('tab',{name:'Assemble from table',exact:true}).click();
+  await page.getByRole('tab',{name:'Build constructs',exact:true}).click();
+  await page.getByRole('radio',{name:'Imported table',exact:true}).click();
   await upload(page,'Scaffold FASTA','new.fa','>a\nATG\n>b\nC\n>c\nTAA\n');
   await page.getByText('scaffold-1 · 3 fragments · 2 slots',{exact:true}).waitFor();
   for(const layout of ['long','wide']) {
