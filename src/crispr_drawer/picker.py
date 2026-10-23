@@ -222,8 +222,9 @@ def guide_tracks(guides: tuple[CompletedGuide, ...]) -> tuple[list[dict[str, Any
                         lanes[guide.guide_id] + offset,
                         *geometry.pam_interval,
                         strand,
+                        r.rank,
                     ],
-                    "label": f"{guide.guide_id} [{r.start}, {r.end}) {strand}",
+                    "label": f"Rank {r.rank} · {guide.guide_id} [{r.start}, {r.end}) {strand}",
                 }
             )
     return data, labels

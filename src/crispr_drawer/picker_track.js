@@ -13,8 +13,13 @@ window.crisprTrack = {
     const pam = t.box(p,a,a.value(3),a.value(4));
     const children = [{type:'rect', shape:body, style:{fill:a.value(5)==='+'?'#2563a6':'#8e44ad'}}];
     if (pam) children.push({type:'rect', shape:pam, style:{fill:'#e6a029',stroke:'#734b00'}});
-    if (body.width > 25) children.push({type:'text', style:{x:body.x+body.width/2,y:body.y+7,
+    const rank=String(a.value(6)), showRank=body.width>=rank.length*7+28;
+    if (body.width > 25) children.push({type:'text', style:{
+      x:body.x+body.width/2+(showRank?(rank.length*7+6)/2:0),y:body.y+7,
       text:a.value(5)==='+'?'→':'←', fill:'white', align:'center',verticalAlign:'middle'}});
+    if (showRank) children.push({type:'text',style:{
+      x:body.x+body.width/2-7,y:body.y+7,text:rank,font:'12px monospace',
+      fill:'white',align:'center',verticalAlign:'middle'}});
     return {type:'group',children};
   },
   outline(p,a) {

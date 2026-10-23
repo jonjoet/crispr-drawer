@@ -59,12 +59,16 @@ target warnings are shown above the track.
 
 Click one guide body or gold PAM, or edit its Selected checkbox. Blue and purple indicate strand;
 a dark outline indicates selection. The axis uses target-local zero-based boundaries; table and
-tooltips show `[start, end)`. Wheel/slider zoom and drag pan expose overlapping alternatives and
+tooltips show `[start, end)`. Each feature shows its source rank when the label fits inside it;
+zoom in to read ranks in dense regions. Tooltips retain ranks at every zoom level.
+Wheel/slider zoom and drag pan expose overlapping alternatives and
 reference base letters. Row/tray Locate zooms to one guide without selecting it. Reset view restores
 the full target. Optional GFF3 annotations have a separate aligned interval track. Cut positions
 remain unavailable. Scores are model outputs; `NA` remains distinct from numeric zero.
 
 Table sorting and filtering do not change picks or export order. The tray spans every target.
+Selecting a checkbox preserves the current zoom. If that guide lies outside the visible window,
+use Locate to see its outline. Clicking an ordinary row cell does not select the guide.
 Individual additions obey the cap; a rejected addition leaves every view unchanged. Removal and
 explicit removal of a target's picks are supported. Apply name and count validates any count decrease.
 
@@ -172,6 +176,13 @@ sequences, displayed flags and provenance independently with
 `python3 tests/browser/verify_review_fixes.py "$RUN_DIR"`. Preserve its expanded CSV/FASTA/provenance,
 screenshots and observations alongside the browser console log. Use a short host `TMPDIR` under
 `~/qbk-code/tmp` with its own `RUN.txt` if Chromium's Unix socket exceeds the path length limit.
+
+`selection.mjs` uses real Selected checkbox inputs and checks row values, tab draft, tray, selection
+data and actual visible outlines after repeated/rapid toggles, sorting/filtering, cap rejection and
+Locate. With fresh `PICKER_TEST_CONTROLS` and the barrier entrypoint it also checks a rejected edit
+during delayed refresh and accepted edits afterward. It checks that offscreen picks retain the
+viewport and become visible with Locate. Run `zoom.mjs` too: its reset/wheel/pan/resize checks cover
+rank labels as well as letters/arrows, including exact source ranks and labels staying inside guides.
 
 `failures.mjs` takes `TABLE_LONG` and a picker whose private verification results root contains a
 valid TTTN copy, `broken-result/run_metadata.json` containing `{}`, and a `symlink-result` pointing

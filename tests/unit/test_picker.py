@@ -51,6 +51,9 @@ def test_lanes_stable_touching_and_strands(tmp_path):
     minus = {d["value"][2] for d in data if d["value"][5] == "-"}
     assert not plus & minus
     assert labels[0] == "Reference"
+    by_id = {guide.guide_id: guide for guide in result.guides}
+    assert all(d["value"][6] == by_id[d["guide_id"]].row.rank for d in data)
+    assert all(f"Rank {by_id[d['guide_id']].row.rank}" in d["label"] for d in data)
 
 
 def test_annotation_projection_plain_labels_and_validation(tmp_path):
