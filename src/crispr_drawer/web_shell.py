@@ -30,6 +30,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,[tabindex]:focus-visibl
 .picker-view {flex:1;min-width:0;}
 .picker-grid {min-width:0;}
 .picker-track {min-width:0;}
+.nicegui-content.picker-page {gap:8px;padding-top:16px;padding-bottom:16px;}
+.picker-page .page-title {margin:0;}
+.picker-page .selection-toolbar {gap:4px;padding:6px 10px;}
+.picker-page .selection-toolbar-row {gap:12px;align-items:center;}
+.picker-page .selection-overview {flex:1;min-width:240px;overflow-wrap:anywhere;}
+.picker-page .selection-actions {gap:8px;align-items:center;max-width:100%;}
+.picker-page .picker-feedback {gap:4px 12px;}
+.picker-page .picker-feedback>*+* {border-left:1px solid #d1d5db;padding-left:12px;}
+.picker-page .picker-view {gap:8px;}
+.picker-page .target-rail {gap:6px;}
+.picker-page .q-tab-panel {padding:8px 0;}
 .q-tab-panels,.q-tab-panel {width:100%;min-width:0;}
 .q-tab-panel {padding:12px 0;}
 .form-row {width:100%;align-items:end;}

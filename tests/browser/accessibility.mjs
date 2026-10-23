@@ -30,7 +30,7 @@ try {
   await page.waitForFunction(w=>{const n=document.querySelector('.picker-track');return n&&getElement(Number(n.id.slice(1))).chart.getWidth()>w+100;},before.width);
   assert.deepEqual(await chart(page,c=>c.getOption().dataZoom.map(d=>[d.startValue,d.endValue])),before.zoom);
   assert.deepEqual((await state(page)).ids,[id]);
-  await page.evaluate(()=>scrollTo(0,0));report.trackY=(await page.locator('.picker-track').boundingBox()).y;assert(report.trackY<900);
+  await page.evaluate(()=>scrollTo(0,0));report.trackY=(await page.locator('.picker-track').boundingBox()).y;assert(report.trackY<=600);
   const cdp=await page.context().newCDPSession(page);
   await cdp.send('Emulation.setDeviceMetricsOverride',{width:720,height:450,deviceScaleFactor:2,mobile:false});
   await page.waitForFunction(()=>innerWidth===720);

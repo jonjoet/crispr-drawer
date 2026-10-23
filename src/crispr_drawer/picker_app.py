@@ -83,17 +83,19 @@ class PickerPage:
 
     def build(self, *, picker_only: bool = False) -> None:
         self.client = ui.context.client
+        self.client.content.classes("picker-page")
         shell(
             "/picker",
             "Guide picker",
             "Save selections for durability. Unsaved drafts stay in this tab for up to 24 hours.",
             picker_only=picker_only,
         )
-        self.status = ui.label("Ready").props("role=status aria-live=polite").mark("status")
         self.source_summary = ui.label("No result open").mark("source-summary")
-        with ui.expansion("Result sources and saved selections", value=True).classes(
-            "w-full"
-        ) as setup:
+        with (
+            ui.expansion("Result sources and saved selections", value=True)
+            .props("dense")
+            .classes("w-full") as setup
+        ):
             self.setup_panel = setup
             with ui.row().classes("form-row"):
                 self.result_choice = ui.select({}, label="Completed guide result").classes(
@@ -108,21 +110,30 @@ class PickerPage:
                 )
                 self.button("Reopen record", self.reopen)
         with ui.column().classes("selection-toolbar w-full"):
-            self.summary = ui.label("Open a completed result to begin.").mark("selection-summary")
-            with ui.row().classes("items-center"):
-                self.button("Save", self.save).props("unelevated color=primary", remove="outline")
-                self.button("Save as new", self.save_as_new)
-                self.button("Review selection", self.review_selection)
-            self.save_hint = ui.label("")
+            with ui.row().classes("selection-toolbar-row w-full"):
+                self.summary = (
+                    ui.label("Open a completed result to begin.")
+                    .classes("selection-overview")
+                    .mark("selection-summary")
+                )
+                with ui.row().classes("selection-actions"):
+                    self.button("Save", self.save).props(
+                        "unelevated color=primary", remove="outline"
+                    )
+                    self.button("Save as new", self.save_as_new)
+                    self.button("Review selection", self.review_selection)
+            with ui.row().classes("picker-feedback w-full"):
+                self.save_hint = ui.label("")
+                self.status = ui.label("Ready").props("role=status aria-live=polite").mark("status")
         with (
-            ui.expansion("Edit selection name and guide count").classes("w-full"),
+            ui.expansion("Edit selection name and guide count").props("dense").classes("w-full"),
             ui.row().classes("form-row"),
         ):
             self.name = ui.input("Selection name", value="My selection").classes("grow")
             self.cap = ui.number("Guides per target", value=3, min=1, step=1, precision=0)
             self.button("Apply name and count", self.apply_setup)
             self.button("Discard draft", self.discard)
-        with ui.tabs().classes("w-full") as tabs:
+        with ui.tabs().props("dense").classes("w-full") as tabs:
             self.pick_tab = ui.tab("Pick guides")
             self.review_tab = ui.tab("Review & export")
             self.build_tab = ui.tab("Build constructs")
@@ -510,12 +521,17 @@ class PickerPage:
         self.target_view.clear()
         with self.target_view:
             ui.label(f"{target.target_id} · {target.status}").classes("text-xl")
-            ui.label(target.description)
+            if target.description:
+                ui.label(target.description)
             if target.error:
                 ui.label(target.error)
             warnings = [w for w in result.warnings if w["target_id"] == target.target_id]
             if warnings:
-                with ui.expansion(f"{len(warnings)} target warnings").classes("w-full"):
+                with (
+                    ui.expansion(f"{len(warnings)} target warnings")
+                    .props("dense")
+                    .classes("w-full")
+                ):
                     for warning in warnings:
                         ui.label(f"{warning['category']}: {warning['message']}")
             with ui.row().classes("items-center gap-4"):
