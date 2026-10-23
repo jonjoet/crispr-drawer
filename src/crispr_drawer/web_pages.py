@@ -106,8 +106,11 @@ class WorkflowPage:
         self, label: str, key: str, limit: int, after: Callable[[str], None] | None = None
     ) -> None:
         info = ui.label("No file uploaded").classes("text-gray-600")
+        generation = 0
 
         def clear() -> None:
+            nonlocal generation
+            generation += 1
             old = self.uploads.pop(key, None)
             if old:
                 release_workspace(old.parent)
@@ -115,19 +118,23 @@ class WorkflowPage:
             self.warn()
 
         def rejected() -> None:
-            if self.owns() and not self.busy():
+            if self.owns():
                 clear()
                 self.status.set_text(f"{label}: upload rejected; limit {limit:,} bytes")
 
         async def receive(event: events.UploadEventArguments) -> None:
-            if not self.owns() or self.busy():
+            if not self.owns():
                 return
             clear()  # Invalid replacement must not leave the previous file silently active.
+            if self.busy():
+                self.status.set_text("File not accepted while busy; upload it again when ready")
+                return
+            accepted_generation = generation
             self.local_busy = True
             self.poll()
             try:
                 path = await snapshot_file(event, limit, self.storage)
-                if not self.owns():
+                if not self.owns() or accepted_generation != generation:
                     release_workspace(path.parent)
                     return
                 self.uploads[key] = path

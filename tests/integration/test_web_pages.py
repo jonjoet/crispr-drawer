@@ -220,3 +220,45 @@ async def test_homarm_published_ambiguity_absence_and_metadata_results(
     set_value(user, "Completed result", "homarm-ui")
     await user.should_see("Validate and download ZIP")
     assert not any(e.text == "Open in Guide Picker" for e in user.find(ui.link).elements)
+
+
+async def test_rejected_replacement_invalidates_an_inflight_snapshot(user, services, monkeypatch):
+    import crispr_drawer.web_pages as pages
+    from crispr_drawer.picker_io import hold_workspace, new_workspace
+
+    registry, _, _ = services
+    captured = []
+    original_init = pages.WorkflowPage.__init__
+
+    def capture(self, *args, **kwargs):
+        original_init(self, *args, **kwargs)
+        captured.append(self)
+
+    monkeypatch.setattr(pages.WorkflowPage, "__init__", capture)
+    reached, release = asyncio.Event(), asyncio.Event()
+
+    async def delayed(event, limit, storage):
+        reached.set()
+        await release.wait()
+        path = new_workspace(storage) / "old.fa"
+        hold_workspace(path.parent)
+        path.write_bytes(b">chr\nACGT\n")
+        return path
+
+    monkeypatch.setattr(pages, "snapshot_file", delayed)
+    await user.open("/genomes")
+    await user.should_see("No ready genomes")
+    widget = next(e for e in user.find(ui.upload).elements if e.label.startswith("Genome FASTA"))
+    await widget.handle_uploads([SmallFileUpload("old.fa", "text/plain", b">chr\nACGT\n")])
+    await asyncio.wait_for(reached.wait(), 2)
+    # A late request may already be in flight when disable reaches the browser.
+    await widget.handle_uploads([SmallFileUpload("replacement.fa", "text/plain", b"invalid")])
+    await user.should_see("File not accepted while busy")
+    release.set()
+    for _ in range(100):
+        if not captured[-1].local_busy:
+            break
+        await asyncio.sleep(0.01)
+    assert not captured[-1].uploads
+    assert not list((registry.storage.scratch / "picker-transients").iterdir())
+    await user.should_see("No file uploaded; choose a new file")
