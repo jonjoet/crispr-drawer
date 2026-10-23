@@ -14,7 +14,13 @@ from pathlib import Path
 from types import MappingProxyType
 
 from crispr_drawer.errors import InputValidationError, ManifestValidationError
-from crispr_drawer.guide_exports import validate_guide_result_tree
+from crispr_drawer.files import read_regular_bytes
+from crispr_drawer.gff import Annotation, annotation_intervals
+from crispr_drawer.guide_exports import (
+    GUIDE_RUN_SCHEMA,
+    _validate_metadata_payload,
+    _validate_result_id,
+)
 from crispr_drawer.guides import (
     _TARGET_ID,
     GuideLimits,
@@ -23,7 +29,17 @@ from crispr_drawer.guides import (
     pam_is_iupac_subset,
     read_target_fasta,
 )
-from crispr_drawer.models import _integer, _object, _string
+from crispr_drawer.models import (
+    ArtifactRecord,
+    SequenceRecord,
+    _array,
+    _integer,
+    _object,
+    _optional_string,
+    _string,
+    validate_utc_timestamp,
+)
+from crispr_drawer.serialization import canonical_json_bytes
 
 _COMPLEMENT = str.maketrans("ACGTRYSWKMBDHVN", "TGCAYRSWMKVHDBN")
 _MISMATCH_COUNT = re.compile(r"(?:>=)?[0-9]+\Z")
@@ -219,15 +235,52 @@ class CompletedGuideResult:
     guides: tuple[CompletedGuide, ...]
     fieldnames: tuple[str, ...]
     warnings: tuple[Mapping[str, str], ...]
+    annotations: tuple[Annotation, ...] = ()
+
+
+def validate_guide_metadata_identity(directory: Path, metadata: Mapping[str, object]) -> None:
+    """Cheap discovery checks; no payload, inventory walk or archive access."""
+    if metadata.get("schema_version") != GUIDE_RUN_SCHEMA:
+        raise ManifestValidationError("unsupported guide result metadata schema")
+    result_id = _string(metadata.get("result_id"), "result ID")
+    _validate_result_id(result_id)
+    if directory.name != result_id:
+        raise ManifestValidationError("result directory and result ID disagree")
+    validate_utc_timestamp(_string(metadata.get("created_at"), "created_at"))
+    if not _array(metadata.get("targets"), "targets"):
+        raise ManifestValidationError("guide result must record at least one target")
+    parameters = _object(metadata.get("parameters"), "parameters")
+    GuideParameters.defaults(_string(parameters.get("enzyme"), "enzyme"))
+
+
+def _consumed_bytes(directory: Path, name: str, records: Mapping[str, ArtifactRecord]) -> bytes:
+    record = records.get(name)
+    if record is None:
+        raise ManifestValidationError(f"consumed file is not inventoried: {name}")
+    data = read_regular_bytes(directory / name)
+    if len(data) != record.bytes or hashlib.sha256(data).hexdigest() != record.sha256:
+        raise ManifestValidationError(f"guide result artifact mismatch: {name}")
+    return data
 
 
 def load_guide_result(directory: Path) -> CompletedGuideResult:
+    """Read and check consumed picker data; full audits belong to publication/explicit audit."""
     if directory.is_symlink() or not directory.is_dir():
         raise ManifestValidationError(f"guide result is not a regular directory: {directory}")
     try:
-        validate_guide_result_tree(directory)
-        metadata_bytes = (directory / "run_metadata.json").read_bytes()
+        metadata_bytes = read_regular_bytes(directory / "run_metadata.json")
         metadata = json.loads(metadata_bytes)
+        validate_guide_metadata_identity(directory, _object(metadata, "run metadata"))
+        if metadata_bytes != canonical_json_bytes(metadata):
+            raise ManifestValidationError("run_metadata.json is not canonical JSON")
+        inventory = tuple(
+            ArtifactRecord.from_json(item)
+            for item in _array(metadata.get("artifacts"), "artifacts")
+        )
+        records = {record.path: record for record in inventory}
+        if len(records) != len(inventory):
+            raise ManifestValidationError("guide result artifact paths must be unique")
+        _validate_metadata_payload(metadata, records)
         raw_parameters = _object(metadata["parameters"], "parameters")
         defaults = GuideParameters.defaults(_string(raw_parameters.get("enzyme"), "enzyme"))
         parameters = GuideParameters(
@@ -242,19 +295,25 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
             raise ManifestValidationError("recorded scoring window disagrees with parameters")
         if _object(metadata["score"], "score").get("label") != parameters.score_label:
             raise ManifestValidationError("recorded score label disagrees with profile")
+        fasta_bytes = _consumed_bytes(directory, "targets.fasta", records)
         fasta = read_target_fasta(
             directory / "targets.fasta",
             GuideLimits(
                 max_records=len(metadata["targets"]),
                 max_total_bases=2**63 - 1,
-                max_input_bytes=(directory / "targets.fasta").stat().st_size,
+                max_input_bytes=max(1, len(fasta_bytes)),
                 max_record_bases=2**63 - 1,
             ),
+            data=fasta_bytes,
         )
         if [target.id for target in fasta] != [target["id"] for target in metadata["targets"]]:
             raise ManifestValidationError("target FASTA order/IDs disagree with metadata")
         targets = []
         for record, target in zip(fasta, metadata["targets"], strict=True):
+            target = _object(target, "target")
+            status = _string(target.get("status"), "target status")
+            if status not in {"failed", "succeeded"}:
+                raise ManifestValidationError("target status is invalid")
             if (
                 target["length"] != len(record.sequence)
                 or isinstance(target["length"], bool)
@@ -265,7 +324,7 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
             original_id = _string(target["original_fasta_id"], "original FASTA ID")
             if not _TARGET_ID.fullmatch(original_id):
                 raise ManifestValidationError("unsafe original FASTA ID")
-            error = target["error"]
+            error = _optional_string(target["error"], "target error")
             if (
                 target["status"] == "failed"
                 and (not isinstance(error, str) or not error)
@@ -282,7 +341,7 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
                     original_id,
                     record.sequence,
                     record.description,
-                    target["status"],
+                    status,
                     error,
                     count,
                 )
@@ -297,7 +356,7 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
         )
         if metadata["aliases"] != expected_aliases:
             raise ManifestValidationError("target aliases disagree with metadata")
-        fields, raw_rows = read_tsv((directory / "guides.tsv").read_bytes())
+        fields, raw_rows = read_tsv(_consumed_bytes(directory, "guides.tsv", records))
         if fields != table_fields(parameters.score_label):
             raise ManifestValidationError("guide table has an unexpected schema/score column")
         by_target = {target.target_id: target for target in targets}
@@ -324,16 +383,34 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
             guides.append(CompletedGuide(guide_id, row, MappingProxyType(raw), geometry))
         if any(counts[target.target_id] != target.guide_count for target in targets):
             raise ManifestValidationError("guide row counts disagree with target metadata")
-        warning_fields, warnings = read_tsv((directory / "warnings.tsv").read_bytes())
+        warning_fields, warnings = read_tsv(_consumed_bytes(directory, "warnings.tsv", records))
+        warning_count = _integer(metadata["warning_count"], "warning count")
         if (
             warning_fields != ("target_id", "category", "message")
-            or len(warnings) != metadata["warning_count"]
+            or len(warnings) != warning_count
             or any(
                 w["target_id"] not in by_target or not w["category"] or not w["message"]
                 for w in warnings
             )
         ):
             raise ManifestValidationError("warnings disagree with metadata")
+        annotations: tuple[Annotation, ...] = ()
+        if metadata["annotation"] is not None:
+            annotation = _object(metadata["annotation"], "annotation")
+            if annotation.get("path") != "annotation.gff3":
+                raise ManifestValidationError("unsupported annotation path")
+            data = _consumed_bytes(directory, "annotation.gff3", records)
+            if annotation.get("sha256") != records["annotation.gff3"].sha256:
+                raise ManifestValidationError("annotation provenance disagrees with inventory")
+            annotations = annotation_intervals(
+                directory / "annotation.gff3",
+                tuple(SequenceRecord(t.target_id, t.description, len(t.sequence), "0" * 64)
+                      for t in targets),
+                len(data),
+                data=data,
+            )
+            if len(annotations) != _integer(annotation.get("feature_count"), "annotation count"):
+                raise ManifestValidationError("annotation count disagrees with metadata")
         return CompletedGuideResult(
             directory,
             metadata["result_id"],
@@ -343,6 +420,7 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
             tuple(guides),
             fields,
             tuple(MappingProxyType(w) for w in warnings),
+            annotations,
         )
     except (OSError, UnicodeError, ValueError, KeyError, TypeError) as error:
         raise ManifestValidationError(f"cannot load completed guide result: {error}") from error

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,12 +23,13 @@ class Annotation:
 
 
 def annotation_intervals(
-    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int
+    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int, *, data: bytes | None = None
 ) -> tuple[Annotation, ...]:
     """Project validated GFF3 once from inclusive coordinates to half-open boundaries."""
-    validate_gff3(path, sequences, max_bytes)
+    validate_gff3(path, sequences, max_bytes, data=data)
     features = []
-    for line in path.read_text(encoding="utf-8").splitlines():
+    text = data.decode("utf-8") if data is not None else path.read_text(encoding="utf-8")
+    for line in text.splitlines():
         if not line or line.startswith("#"):
             continue
         columns = line.split("\t")
@@ -64,14 +66,23 @@ def gff3_sequence_ids(path: Path, max_bytes: int) -> tuple[str, ...]:
     return tuple(sequence_ids)
 
 
-def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int) -> int:
-    _validate_gff3_input(path, max_bytes)
+def validate_gff3(
+    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int, *, data: bytes | None = None
+) -> int:
+    if data is None:
+        _validate_gff3_input(path, max_bytes)
+    elif len(data) > max_bytes:
+        raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
 
     lengths = {record.id: record.length for record in sequences}
     saw_version = False
     feature_count = 0
     try:
-        with path.open("r", encoding="utf-8", newline=None) as handle:
+        with (
+            io.StringIO(data.decode("utf-8"), newline=None)
+            if data is not None
+            else path.open("r", encoding="utf-8", newline=None)
+        ) as handle:
             for line_number, raw_line in enumerate(handle, start=1):
                 line = raw_line.rstrip("\r\n")
                 if not line or line.startswith("#"):

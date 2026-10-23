@@ -12,6 +12,13 @@ from crispr_drawer.models import ArtifactRecord, GenomeManifest
 from crispr_drawer.serialization import canonical_json_bytes
 
 
+def read_regular_bytes(path: Path) -> bytes:
+    """Read one consumed file, without trusting a surrounding tree inventory."""
+    if any(part.is_symlink() for part in (path, *path.parents)) or not path.is_file():
+        raise ManifestValidationError(f"input is not a regular non-symlink file: {path}")
+    return path.read_bytes()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:

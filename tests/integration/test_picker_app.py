@@ -87,8 +87,8 @@ async def test_empty_save_missing_source_and_bad_result_are_actionable(user, pic
     user.find(content="Save", kind=ui.button).click()
     await user.should_see("cannot load completed guide result")
     user.find("Refresh results and records").click()
-    await user.should_see("0 completed guide results")
-    await user.should_see("Result example")
+    # Discovery deliberately checks metadata only; consumed corruption is reported on open/save.
+    await user.should_see("1 completed guide results")
 
 
 async def test_save_conflict_retains_draft_and_save_as_new_recovers(user, picker_storage):
@@ -135,6 +135,25 @@ def pages(monkeypatch):
 
     monkeypatch.setattr(picker_app.PickerPage, "__init__", capture)
     return captured
+
+
+async def test_reopened_picks_are_in_initial_chart_options(user, picker_storage, pages):
+    await open_fixture(user, picker_storage)
+    user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
+    user.find(content="Save", kind=ui.button).click()
+    await user.should_see("Selection saved")
+    page = pages[-1]
+    previous_chart = page.chart.id
+    with user.client:
+        page.record_choice.set_value(page.controller.selection.selection_id)
+    user.find("Reopen record").click()
+    for _ in range(100):
+        if page.chart.id != previous_chart:
+            break
+        await asyncio.sleep(0.01)
+    assert page.chart.id != previous_chart
+    overlay = next(s for s in page.chart.options["series"] if s["id"] == "selection")
+    assert [guide["guide_id"] for guide in overlay["data"]] == ["alpha/2"]
 
 
 async def test_busy_scaffold_edits_restore_state_and_stale_page_cannot_render(user, pages):

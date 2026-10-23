@@ -34,7 +34,7 @@ from crispr_drawer.picker_io import (
 )
 from crispr_drawer.selection_exports import SelectionTable, import_selection_table
 from crispr_drawer.selections import SelectionStore
-from crispr_drawer.ui import scan_completed_results
+from crispr_drawer.ui import scan_completed_guide_results
 
 
 class StalePage(Exception):
@@ -212,13 +212,11 @@ class PickerPage:
         return self.controller.owns_tab() and result is True
 
     async def refresh(self) -> None:
-        completed, issues = await self.io(scan_completed_results, self.storage.results)
+        completed, issues = await self.io(scan_completed_guide_results, self.storage.results)
         choices = {
             r.result_id: f"{r.result_id} · {r.created_at} · "
-            f"{r.metadata['parameters']['enzyme']} · "
-            f"{len(r.metadata['targets'])} targets"
+            f"{r.enzyme} · {r.target_count} targets"
             for r in completed
-            if r.workflow == "Guide design"
         }
         self.discovered = set(choices)
         self.result_choice.set_options(choices)
@@ -362,6 +360,10 @@ class PickerPage:
         annotations = await self.io(read_annotations, result)
         options = await self.io(track_options, result, target, annotations)
         rows = await self.io(guide_rows, result, target.target_id, selection.guide_ids)
+        initial_selection = selection_overlay(options, selection.guide_ids)["series"][0]
+        for series in options["series"]:
+            if series["id"] == initial_selection["id"]:
+                series.update(initial_selection)
         self.options, self.rows = options, {r["guide_id"]: r for r in rows}
         context = self.controller.context()
         self.target_view.clear()
@@ -462,7 +464,6 @@ class PickerPage:
             self.grid.on(
                 "locateGuide", lambda e: self.locate(context, e.args["data"]["guide_id"]), ["data"]
             )
-        self.chart.run_chart_method("setOption", selection_overlay(options, selection.guide_ids))
         self.sync_summary()
         self.message("Choose individual guides in the track or Selected column")
 

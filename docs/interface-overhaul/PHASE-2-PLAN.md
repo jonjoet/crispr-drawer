@@ -31,11 +31,16 @@ per-target cap, source-order export, unavailable scores/cuts, and scaffold slot 
 
 ## User flow
 
-1. **Completed guides.** Refresh a list using `ui.scan_completed_results` in an I/O worker.
-   Show guide results, dates, profile, target counts, and validation issues; exclude Homarm from
+1. **Completed guides.** Refresh using metadata-only `ui.scan_completed_guide_results` in an I/O worker.
+   **User ruling, 2026-10-23:** do not repeat publication's tree/archive audit while browsing.
+   Show guide results, dates, profile, target counts, and metadata issues; exclude Homarm from
    picker choices without calling it invalid. Only load paths discovered under configured results.
    A corrupt entry must not hide usable results. Open through `SelectionStore.result` so directory
-   identity and full C1–C3 validation remain authoritative. No arbitrary server-path field.
+   identity and consumed-data C1–C3 validation remain authoritative. Read only metadata, targets,
+   guides, warnings and declared annotation; check consumed hashes from those same bytes. Reuse
+   parsed annotation during target navigation. Full audits remain at publication/explicit audit;
+   this supersedes earlier runtime audit language, not historical verification records. Save,
+   restore, reopen and export use the same normal loader. No arbitrary server-path field.
 2. **Selection setup.** Enter a name and positive integer "Guides per target" before picking.
    Default the count to 3, visibly editable. Creating a draft does not save a record. Changing the
    count calls `with_cap`; an invalid decrease leaves both count and picks unchanged with an error.

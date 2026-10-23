@@ -4,6 +4,14 @@ The separate NiceGUI picker opens existing completed guide results. Keep using S
 submission, Homarm and genome management. Both interfaces use the same image, library and stored
 results. No search runs when opening the picker.
 
+For fast access on network shares (user ruling, 2026-10-23), discovery reads guide-job metadata only
+and ignores Homarm payloads. Open, restore, save, reopen and export check only consumed metadata,
+target FASTA, guides, warnings and declared optional annotation; they do not walk the bundle or
+decompress its JBrowse ZIP. A job with valid metadata can appear before a consumed-data error is
+reported on open. Publication still audits the complete bundle, and the library exposes an explicit
+full audit. Exact metadata identity, consumed-file checksums, guide geometry and saved-record
+concurrency checks remain. Parsed annotation is reused when switching targets; no cache is added.
+
 ## Launch
 
 The console entrypoint defaults to `127.0.0.1:8502`:
@@ -146,6 +154,11 @@ RUN_DIR="$PICKER_RUN/browser" PICKER_URL=http://127.0.0.1:8502 \
 # Check ZIP inventory, exact rows, source order, hashes and hand-built sequences inside the image:
 python3 tests/browser/verify_downloads.py DOWNLOAD_DIRECTORY TTTN_BUNDLE_DIRECTORY
 ```
+
+For a focused normal-read smoke check, run `open-save.mjs` with the same environment. It opens one
+result, picks, saves, reloads and reopens without collecting benchmark timings.
+`tests/unit/test_fast_guide_results.py` asserts the allowed source read set and absence of audits,
+alongside consumed-data errors and explicit full-audit corruption checks.
 
 Create the browser subdirectory and its matching `RUN.txt` first. The script saves console logs,
 screenshots, actual downloads and state assertions. `reimport.mjs` takes `TABLE_LONG`, `TABLE_WIDE`,

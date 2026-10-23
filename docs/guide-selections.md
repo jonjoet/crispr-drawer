@@ -7,11 +7,19 @@ picks total. Partial, unequal, and empty selections can be saved and exported as
 
 ## Read and select
 
-`guide_results.load_guide_result(directory)` validates the immutable bundle with the existing
-validator, then checks profile, score column, ranks, counts, sequences, aliases, and geometry. It
+As ruled by the user on 2026-10-23, `guide_results.load_guide_result(directory)` reads only canonical
+metadata, target FASTA, guide/warning tables and declared optional annotation. It checks schema,
+directory identity, regular-file/symlink restrictions and consumed-file sizes/checksums from the
+bytes already read, then checks profile, score column, ranks, counts, sequences, aliases and geometry. It
 returns targets in submitted order (including failed and successful zero-guide targets), exact
 TSV field strings in file order, typed `GuideRow` values, derived geometry, and categorized warnings.
 Engine warnings remain warnings; they do not change target status.
+
+Whole-tree inventory walks, unrelated raw/JBrowse files and archive decompression are reserved for
+publication or an explicit `guide_exports.validate_guide_result_tree(directory)` audit. Normal load,
+restore, save, reopen and export do not audit the entire bundle. Saved records still bind to exact
+metadata bytes and use revision checksums under the persistent lock. Corruption in consumed files
+is rejected; unrelated payload corruption is detected by explicit audit, not picker browsing.
 
 Canonical guide IDs are `<accepted_target_id>/<positive_rank>`, scoped to the exact result ID and
 SHA-256 of `run_metadata.json`. Ranks need not follow coordinates and cannot identify guides across

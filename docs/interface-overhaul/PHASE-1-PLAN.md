@@ -54,14 +54,20 @@ This corrected file supersedes the earlier `cas12a_array_builder 1.html` upload.
 ## C1–C3: read completed results and establish guide geometry
 
 Add `src/crispr_drawer/guide_results.py` for a read-only completed-result model and loader. Reuse
-`GuideRow`, checksum helpers, canonical serializers, and `validate_guide_result_tree`; do not build
-a second bundle validator or reconstruct results by running CHOPCHOP.
+`GuideRow`, checksum helpers and canonical serializers; do not reconstruct results by running CHOPCHOP.
+**User ruling, 2026-10-23:** full `validate_guide_result_tree` audits belong to publication or an
+explicit audit, not each normal load. This supersedes the original repeated bundle-audit requirement;
+the completion evidence below remains historical evidence of the earlier implementation.
 
-The loader validates the bundle, hashes the exact `run_metadata.json` bytes, parses its targets,
-parameters, `targets.fasta`, `guides.tsv`, and warnings, and retains original TSV field strings and
+The loader checks canonical metadata/schema/directory identity, hashes its exact bytes, and reads only
+`targets.fasta`, `guides.tsv`, `warnings.tsv` and declared optional annotation. Check regular-file/
+symlink restrictions and consumed-file sizes/hashes from the bytes already read. Parse targets,
+parameters and annotation in memory; retain original TSV field strings and
 row order alongside typed guide rows. Target status comes from metadata, including failed and
 empty targets, rather than from which targets happen to have guide rows. Preserve warnings with
 their existing categories; an engine warning does not change a succeeded target into a failure.
+Do not walk or read raw engine evidence, JBrowse payloads or ZIP members during normal read, save,
+reopen or export. Publication still validates the complete inventory, all artifacts and archive.
 
 Add semantic validation needed by consumers: supported profile/parameters, expected score column,
 unique positive integer ranks per target, known target IDs, valid strand and bounded intervals,

@@ -14,9 +14,8 @@ from pathlib import Path
 from crispr_drawer.config import StorageConfig
 from crispr_drawer.constructs import Scaffold, assemble_constructs
 from crispr_drawer.errors import InputValidationError, PublicationError
-from crispr_drawer.gff import Annotation, annotation_intervals
+from crispr_drawer.gff import Annotation
 from crispr_drawer.guide_results import CompletedGuideResult
-from crispr_drawer.models import SequenceRecord
 from crispr_drawer.selection_exports import SelectionTable, export_selection, selection_table
 from crispr_drawer.selections import LoadedSelection, SelectionStore, refuse_symlinks
 
@@ -28,14 +27,7 @@ TRANSIENT_SECONDS = 24 * 60 * 60
 
 
 def read_annotations(result: CompletedGuideResult) -> tuple[Annotation, ...]:
-    path = result.directory / "annotation.gff3"
-    if not path.exists():
-        return ()
-    sequences = tuple(
-        SequenceRecord(t.target_id, t.description, len(t.sequence), "0" * 64)
-        for t in result.targets
-    )
-    return annotation_intervals(path, sequences, path.stat().st_size)
+    return result.annotations
 
 
 @dataclass(frozen=True, slots=True)

@@ -267,6 +267,14 @@ def test_reader_rejects_malformed_results(tmp_path, change):
         reseal(bundle, metadata)
     else:
         (bundle / "guides.tsv").write_text("corrupt\n")
+    if change == "inventory":
+        # Full inventory audits are explicit/publication checks, not normal picker reads.
+        from crispr_drawer.guide_exports import validate_guide_result_tree
+
+        with pytest.raises(ManifestValidationError):
+            validate_guide_result_tree(bundle)
+        assert load_guide_result(bundle).guides
+        return
     with pytest.raises((InputValidationError, ManifestValidationError)):
         load_guide_result(bundle)
 

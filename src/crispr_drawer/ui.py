@@ -17,9 +17,12 @@ from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from crispr_drawer.files import read_regular_bytes
 from crispr_drawer.guide_exports import GUIDE_RUN_SCHEMA, validate_guide_result_tree
+from crispr_drawer.guide_results import validate_guide_metadata_identity
 from crispr_drawer.guides import PROFILES, GuideParameters
 from crispr_drawer.homarm import HOMARM_RUN_SCHEMA, validate_homarm_result_tree
+from crispr_drawer.models import _array, _object, _string
 
 _OUTPUT_TOKEN = re.compile(r"[^a-z0-9]+")
 _GUIDE_PARAMETER_KEYS = {
@@ -60,6 +63,46 @@ class CompletedResult:
 class ResultIssue:
     entry_name: str
     message: str
+
+
+@dataclass(frozen=True, slots=True)
+class CompletedGuideSummary:
+    result_id: str
+    created_at: str
+    enzyme: str
+    target_count: int
+
+
+def scan_completed_guide_results(
+    results_root: Path,
+) -> tuple[tuple[CompletedGuideSummary, ...], tuple[ResultIssue, ...]]:
+    """Picker discovery reads metadata only; publication owns whole-bundle audits."""
+    if not results_root.exists():
+        return (), ()
+    completed: list[CompletedGuideSummary] = []
+    issues: list[ResultIssue] = []
+    for path in sorted(results_root.iterdir(), key=lambda item: item.name):
+        if path.name.startswith("."):
+            continue
+        try:
+            if path.is_symlink() or not path.is_dir():
+                raise ValueError("entry is not a regular directory")
+            metadata = _object(
+                json.loads(read_regular_bytes(path / "run_metadata.json")), "metadata"
+            )
+            if metadata.get("schema_version") == HOMARM_RUN_SCHEMA:
+                continue
+            validate_guide_metadata_identity(path, metadata)
+            completed.append(CompletedGuideSummary(
+                _string(metadata["result_id"], "result ID"),
+                _string(metadata["created_at"], "created_at"),
+                _string(_object(metadata["parameters"], "parameters")["enzyme"], "enzyme"),
+                len(_array(metadata["targets"], "targets")),
+            ))
+        except (OSError, ValueError, KeyError) as error:
+            issues.append(ResultIssue(path.name, str(error)))
+    completed.sort(key=lambda result: (result.created_at, result.result_id), reverse=True)
+    return tuple(completed), tuple(issues)
 
 
 def snapshot_upload(

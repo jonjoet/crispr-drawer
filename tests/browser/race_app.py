@@ -10,7 +10,7 @@ from crispr_drawer.selections import SelectionStore
 control = Path(os.environ["PICKER_TEST_CONTROLS"])
 real_save, real_result = SelectionStore.save, SelectionStore.result
 real_export = picker_app.table_download
-real_scan = picker_app.scan_completed_results
+real_scan = picker_app.scan_completed_guide_results
 
 
 def barrier(kind):
@@ -54,5 +54,5 @@ def scan(*args, **kwargs):
 SelectionStore.save = save
 SelectionStore.result = result
 picker_app.table_download = export
-picker_app.scan_completed_results = scan
+picker_app.scan_completed_guide_results = scan
 picker_app.main()
