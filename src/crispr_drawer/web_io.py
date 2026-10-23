@@ -176,6 +176,11 @@ def live_operation(tab: Any, tab_id: str) -> Operation | None:
     operation = _operations.get(operation_id)
     if operation is not None and operation.tab_id == tab_id and operation.live:
         return operation
+    # A disconnected tab's volatile storage can expire before a long worker finishes.
+    operation = next((op for op in _operations.values() if op.tab_id == tab_id and op.live), None)
+    if operation is not None:
+        tab["web_operation"] = operation.operation_id
+        return operation
     # Copied tabs cannot adopt/clear the source's live operation.
     if operation_id is not None:
         tab.pop("web_operation", None)

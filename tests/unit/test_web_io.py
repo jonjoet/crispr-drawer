@@ -107,6 +107,9 @@ def test_live_snapshot_outlives_lease_and_copied_tab_cannot_adopt_or_clear(tmp_p
     assert live_operation(copied, "duplicate") is None
     assert "web_operation" not in copied
     assert live_operation(tab, "original") is op
+    tab.clear()  # Framework tab data may expire while a multi-target worker remains live.
+    assert live_operation(tab, "original") is op
+    assert tab["web_operation"] == op.operation_id
     with pytest.raises(InputValidationError, match="running"):
         accept_operation(tab, "original", ())
     expire_workspaces(storage)
