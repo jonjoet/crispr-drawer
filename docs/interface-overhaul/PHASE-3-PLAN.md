@@ -6,9 +6,13 @@ Author model: gpt-6-astra. Design advisor: claude-opus-5-5, high.
 
 Base examined: `3aba4603020953aed1dab8d59c18be4bb471bbd7`, branch `interface-overhaul`.
 
-Status: **user accepted; implementation in progress** (2026-10-23), by gpt-6.1-sol.
+Status: **implemented; independent implementation reviews pending** (2026-10-23), by gpt-6.1-sol.
 The accepted plan's SHA-256 was `2fc1c12ae275b9b965a77729a1f0ae353854fd6ae8c4b434f0cb541090eababd`.
-Implementation and fresh verification precede independent code review and coordinator parity review.
+The shared shell, all workflow pages, picker regrouping, upload/operation boundaries and full-site
+deployment are implemented. Fresh verification records commands, images, source hashes, outcomes
+and limitations in `/home/qbk/qbk-code/tmp/p3-impl-20261023/implementation/HANDOFF.md`.
+Independent code reviews by both original reviewers and coordinator intent/parity review remain
+required before declaring Phase 3 complete. Streamlit retirement remains Phase 4.
 The [brief](BRIEF.md) governs, supplemented by the
 [Phase 3 handoff](HANDOFF-2026-10-23-phase3.md). Phase 3 ports the remaining workflows;
 Phase 4 retires Streamlit. The user's additional question is whether the picker can be

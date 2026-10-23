@@ -47,7 +47,7 @@ async function input(id) {
 async function toggle(id) {
   const before=(await state(page)).ids;
   const wanted=before.includes(id)?before.filter(g=>g!==id):[...before,id];
-  await (await input(id)).click({force:true});await waitIds(page,wanted);
+  await (await input(id)).click();await waitIds(page,wanted);
 }
 try {
   await page.goto(process.env.PICKER_URL);await page.getByText(/completed guide results/).waitFor();
@@ -79,12 +79,12 @@ try {
   await grid(page,api=>api.setFilterModel(null));
   await toggle(plus);await inspect('both strands selected');
   const third=guides.find(g=>![plus,minus].includes(g.guide_id)).guide_id;
-  await (await input(third)).click({force:true});
+  await (await input(third)).click();
   await page.getByText(/selection exceeds max_guides_per_target/).waitFor();
   await inspect('cap rejection');
   await toggle(plus);await toggle(minus);await inspect('clear picks');
   await grid(page,(api,id)=>api.setFilterModel({guide_id:{filterType:'text',type:'equals',filter:id}}),minus);
-  for(let i=0;i<10;i++)await (await input(minus)).click({force:true});
+  for(let i=0;i<10;i++)await (await input(minus)).click();
   await inspect('rapid repeated input');
   if((await state(page)).ids.includes(minus))await toggle(minus);
   if(controls) {
@@ -92,7 +92,7 @@ try {
     await page.getByRole('button',{name:'Refresh results and records',exact:true}).click();
     for(let i=0;i<200&&!fs.existsSync(`${controls}/refresh-reached`);i++)await page.waitForTimeout(25);
     assert(fs.existsSync(`${controls}/refresh-reached`));
-    await (await input(minus)).click({force:true});await inspect('busy rejected checkbox');
+    await (await input(minus)).click();await inspect('busy rejected checkbox');
     fs.writeFileSync(`${controls}/refresh-request`,'release');
     await page.waitForFunction(()=>[...document.querySelectorAll('button')].find(b=>b.textContent==='Refresh results and records')?.disabled===false);
     await inspect('after busy');

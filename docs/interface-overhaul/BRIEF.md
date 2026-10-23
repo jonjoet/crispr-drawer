@@ -9,15 +9,16 @@ verification, and independent review closure. Sol implemented C1–C6; Astra rev
 closed both findings after fixes. Opus review was blocked by a provider safeguard.
 The [Phase 2 plan](PHASE-2-PLAN.md) records the completed picker, real-browser acceptance,
 and independent implementation review. Sol implemented it; Astra closed both findings after fixes
-and returned **Ship Phase 2**. Phase 3 remains the port of
+and returned **Ship Phase 2**. Phase 3 covers the port of
 search submission, Homarm, and genome management. The [Phase 3 plan](PHASE-3-PLAN.md)
-also proposes redesigning the picker's presentation alongside those pages, following the user's
+also includes redesigning the picker's presentation alongside those pages, following the user's
 2026-10-23 question and D17. It is grounded in a fresh browser inspection of Streamlit;
 Opus 5.5 supplied design advice without a provider safeguard. Fresh Opus 5.5 and Sol 6.1 xhigh
 fast reviews prompted targeted plan corrections. Sol cleared the revision; Opus closed its
 findings with one final spool-isolation wording change, now applied. The user accepted the plan
-on 2026-10-23; gpt-6.1-sol is implementing it, followed by fresh verification, independent code
-reviews from both original reviewers, and coordinator intent/parity review.
+on 2026-10-23; gpt-6.1-sol implemented the full site and picker presentation. Fresh verification is
+recorded in the Phase 3 plan's implementation handoff. Independent code reviews from both original
+reviewers and coordinator intent/parity review remain pending; Phase 3 is not yet review-closed.
 Start the next session with [the Phase 3 handoff](HANDOFF-2026-10-23-phase3.md), which records
 the subsequent live-test fixes, current verification scope, and remaining issues.
 This brief is the governing summary for the overhaul, including the user decisions recorded in
