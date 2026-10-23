@@ -1,12 +1,18 @@
 # Interface overhaul: approach and decisions
 
-Date: 2026-10-19
+Date: 2026-10-19; updated 2026-10-23
 
 Branch: `interface-overhaul`, from `main` at `e74c1e302b571b6a6e507c27a894e26ffe192fc7`
 
-Status: decisions recorded; no implementation has started. This brief is the governing summary for
-the overhaul. It is not an implementation plan. Where it conflicts with the UI sections of
-`PROJECT_BRIEF.md` or `docs/architecture.md`, this brief is newer and governs the overhaul branch.
+Status: Phase 0 complete; [Phase 1 plan](PHASE-1-PLAN.md) ready for implementation after Sol's
+second review with Ponytail FULL. All review findings and subsequent user rulings are addressed
+in the plan, including the authorized single-fragment scaffold correction. Opus review was
+blocked by a provider safeguard.
+No Phase 1 implementation has started.
+This brief is the governing summary for the overhaul, including the user decisions recorded in
+handoff sections 3a–3c and the subsequent rulings below. It is not an implementation plan.
+Where it conflicts with the UI sections of `PROJECT_BRIEF.md` or `docs/architecture.md`, this brief
+is newer and governs the overhaul branch.
 Those documents should be updated when the corresponding implementation lands, not before.
 
 ## Goal
@@ -16,7 +22,7 @@ guide picking:
 
 1. Open a completed guide result (and later, run a new search) for a FASTA or multi-FASTA.
 2. View each target's sequence, designed guides, and any supplied annotation.
-3. Click or box-select guides in a viewer that stays linked to a sortable, filterable table.
+3. Click individual guides in a viewer that stays linked to a sortable, filterable table.
 4. Build one selection spanning multiple targets; save it, reopen it, and export exactly those guides.
 
 The application should grow into a small set of closely related, highly interactive tools (guide
@@ -37,6 +43,11 @@ a general tool platform.
 | D8 | Saved selections are separate JSON records outside the immutable result bundles. | Published results are immutable and checksummed; mutable user state must not be written into them. |
 | D9 | The Streamlit interface keeps working until the NiceGUI interface reaches parity, then is removed. | v1 stays usable throughout the branch. |
 | D10 | SLS integration is limited to an optional bulk-search `tool.yaml`, handled separately. | See "Separate tracks". |
+| D11 | Defer automated guide selection; Phase 1 covers manual selection contracts. | User ruling, 2026-10-22. |
+| D12 | Set one guide count for all targets, enforced as a hard cap separately per target. Partial selections may be saved and exported as tables; constructs require that count for each included target. | Latest user ruling, 2026-10-22, supersedes the earlier global-cap decision. Reopening an over-limit record may simply fail validation. |
+| D13 | No box-select. Pick individual guides in the track or linked table. | The user primarily wants well-separated guides; automatic selection remains deferred. |
+| D14 | One target per array/construct; every construct has the same spacer count. | User ruling, 2026-10-22. Apply each target's guides to every requested compatible scaffold. |
+| D15 | N ordered scaffold FASTA sequences default to N−1 internal guide slots; independently allow a leading slot and a trailing slot. | User ruling, 2026-10-22: four sequences default to three guides, or four/five with one/both end slots. |
 
 ### Alternatives considered and rejected
 
@@ -70,11 +81,21 @@ Recorded so they are not reopened without new evidence:
 - One active target at a time, with a target navigator showing guide and selection counts. Failed
   and zero-guide targets stay in the navigator and remain distinguishable, with per-target status,
   failure diagnostics, and warnings.
-- A horizontal coordinate track: guides as rectangles packed into lanes, separated by strand, with
-  PAM and cut site marked once their semantics are settled (see C3).
+- A horizontal coordinate track: overlapping guides stacked in separate lanes, genome-browser
+  style, with strands packed separately. Mark PAM and cut site once their semantics are settled
+  (see C3). Near-identical guides offset by one base must remain individually selectable using
+  zoom and the linked table; stacking alone does not make them distinguishable at low zoom.
 - Zoom and pan; base letters shown as text at high zoom.
-- Click and box-select to add or remove guides; a linked AG Grid table with sorting and filtering.
+- Click individual guides to add or remove them; a linked AG Grid Community table with sorting
+  and filtering. Positions should make separation easy to judge; no automatic spacing constraint
+  is implied by the user's preference for well-separated guides.
+- The operator specifies one guide count up front, enforced as a hard cap separately per target;
+  selecting fewer is allowed while building the selection or exporting tables. Track and table
+  additions obey the same cap; exceeding it on one target leaves the selection unchanged and
+  does not prevent additions to other targets below the cap.
 - A selection tray spanning targets; save, reopen, and export.
+- Export selected-guide tables per submitted gene in the operator's choice of long or wide form,
+  and actual guide constructs as CSV and multi-FASTA (see C6).
 - Optional annotation track when the result includes `annotation.gff3`.
 
 Dense-track readability and correct selection identity matter more than polish.
@@ -84,8 +105,9 @@ Dense-track readability and correct selection identity matter more than polish.
 These live in the library, are tested there, and do not depend on the UI:
 
 - **C1 Canonical guide ID.** The proposal is `<target_id>/<rank>`, scoped to a result. Both columns
-  already exist in `guides.tsv`, and the guide GFF3 `Name` attribute carries the same pair. The GFF3
-  `ID` (`guide-000001`) is a positional index after sorting, so it cannot be the canonical ID. The
+  already exist in `guides.tsv`; the guide GFF3 `Name` is `<target_id> guide <rank>`, not the
+  canonical ID string. The GFF3 `ID` (`guide-000001`) is a positional index after sorting, so it
+  cannot be the canonical ID. The
   uniqueness of `rank` within a target must be verified, against the engine and real results, before
   this is adopted.
 - **C2 Coordinates.** `guides.tsv` uses zero-based half-open `target_start_0`/`target_end_0`; GFF3 is
@@ -96,12 +118,31 @@ These live in the library, are tested there, and do not depend on the UI:
 - **C4 Selection record.** A JSON record that holds a result ID, the SHA-256 of that result's
   `run_metadata.json`, the canonical guide IDs, a name, and timestamps. On load, a checksum mismatch
   or a missing guide ID is an error, not a silent partial load. Storage location (a separate durable
-  root, distinct from the three existing roots) is decided in the implementation plan.
+  root, distinct from the three existing roots) is decided in the implementation plan. Record the
+  common per-target hard cap and reject records exceeding it on any target on load; special
+  recovery behavior is unnecessary. Automated selection is deferred.
 - **C5 Scores.** Preserve current semantics: model scores, not calibrated editing probabilities;
   unavailable values stay unavailable (`NA`), distinct from a numeric zero.
-- **C6 Export.** At minimum, all selected rows of `guides.tsv` in their original file order, regardless of the
-  active target, table sorting, or filters, plus provenance (result
-  ID, metadata checksum, selection name). Other formats only on request.
+- **C6 Export.** Two required export families: selected-guide tables per submitted gene, in the
+  operator's choice of long or wide form; and CSV plus multi-FASTA of actual guide constructs,
+  with the selected guide inserted into an operator-supplied construct, not a hard-coded cassette
+  or a spacer-only export. Retain selected `guides.tsv` rows in original file order as a baseline
+  export, independent of the active target, table sorting, or filters, with provenance (result ID,
+  metadata checksum, selection name). The supplied HTML prototype interleaves ordered FASTA
+  fragments with selected sequences in original table order, one array per target; N fragments
+  create N−1 guide slots by default. The user now requires optional leading and trailing slots,
+  independently selectable per scaffold. A single nonempty fragment is permitted with one or
+  both end slots; the effective slot count must match the configured guide count. Every exported construct contains one target's guides
+  and the configured common spacer count; incomplete targets must be completed or explicitly
+  removed from the selection before construct export. The prototype is a behavioral reference,
+  not an implementation requirement.
+  The Phase 1 plan should address the user's proposed improvements: apply the same selected
+  guides to multiple scaffolds and reuse a previously exported selection table with new
+  scaffolds without repeating selection. Keep scaffold input independent of selection state.
+  Derive inserted spacers through C3. The corrected prototype has optional PAM stripping
+  (enabled by default), an IUPAC pattern, and a 5′/3′ position choice; unmatched sequences are
+  left untrimmed with a warning. It supersedes the first uploaded copy. See the Phase 1 plan
+  for the source reference and proposed table, scaffold, ordering, and slot-count contracts.
 
 ## NiceGUI implementation rules
 
@@ -117,7 +158,7 @@ These are known framework pitfalls; follow them from the first page:
   (accessed only after `await ui.context.client.connected()`; earlier access raises `RuntimeError`)
   or save it to its selection record; a page reload starts a new client.
 - **Test at the right level.** Python-side logic and page flow use NiceGUI's `user` fixture. Chart
-  interactions (click, box-select, zoom) need a real browser (NiceGUI's `screen` fixture or
+  interactions (click, zoom, pan) need a real browser (NiceGUI's `screen` fixture or
   Playwright), because the `user` fixture does not execute JavaScript.
 - **Verify the base-letter track first.** It probably needs an ECharts custom-series `renderItem`
   written in JavaScript, which NiceGUI accepts through `:`-prefixed option keys. Prove it early on a
@@ -126,7 +167,9 @@ These are known framework pitfalls; follow them from the first page:
 
 ## Phases
 
-0. **Prerequisites.**
+0. **Prerequisites — complete.** Completion and historical evidence paths are recorded in
+   `HANDOFF-2026-10-22-astra.md` sections 2 and 4; those runs predate the current commit and are
+   not fresh verification of it.
    - Refresh the NiceGUI reference (`~/qbk-code/ag-api-ref/nicegui`) to 3.18.
    - Produce at least one real completed Cas12a guide result on this host to develop and test
      against, and record its guide density per target.
@@ -134,9 +177,10 @@ These are known framework pitfalls; follow them from the first page:
 2. **Picker on completed results.** A read-only NiceGUI application with a results browser,
    target navigator, track, table, and selection save/reopen/export, served alongside Streamlit
    (separate port or Compose profile). Browser acceptance test:
-   > Open a real multi-target result; select overlapping guides on both strands by click and box;
+   > Open a real multi-target result; select individual guides on both strands by clicking;
    > confirm the table stays in sync; switch targets; save; reload the page; reopen; export exactly
-   > the selected guides.
+   > the selected guides. Include near-identical guides offset by one base, using zoom and the
+   > linked table to distinguish them, and verify the agreed guide-count behavior.
 3. **Port the remaining workflows:** guide search submission, Homarm, and genome management.
 4. **Retire Streamlit** once the NiceGUI interface reaches parity. Update `README.md`,
    `PROJECT_BRIEF.md`, `docs/architecture.md`, and the browser tests in the same change.
@@ -147,8 +191,8 @@ Each phase gets its own implementation plan and review before implementation sta
 
 - Selections: one default set per result, named sets, or both? (Without authentication, all
   selections are shared by everyone who can reach the application.)
-- Export formats beyond the selected TSV rows (for example FASTA of selected guides or oligo-order
-  formats).
+- Review the Phase 1 proposals for long/wide table columns, scaffold input, guide ordering,
+  slot-count validation, multiple scaffolds, and reuse of exported selection tables.
 - Whether selected guides should feed directly into later tools (for example Homarm or primer design),
   and the shape of that handoff.
 
