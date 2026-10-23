@@ -57,6 +57,7 @@ class WorkflowPage:
         self.controls: list[Any] = []
         self.active = True
         self.local_busy = False
+        self.observed_operation: str | None = None
         self.warning_enabled: bool | None = None
         self.status = (
             ui.label("Ready").props("role=status aria-live=polite").mark("workflow-status")
@@ -177,7 +178,13 @@ class WorkflowPage:
         for control in self.controls:
             control.set_enabled(not self.local_busy and operation is None)
         if operation:
+            self.observed_operation = operation.operation_id
             self.status.set_text(operation.progress + " · Work is active in this tab")
+        elif self.observed_operation is not None:
+            self.observed_operation = None
+            self.status.set_text(
+                "Operation finished; check inventory or Completed Results before another submission"
+            )
         self.warn()
 
     def reconnect(self) -> None:
@@ -217,12 +224,14 @@ class WorkflowPage:
         try:
             result = await execute_operation(operation, lambda: callback(operation, paths))
             if self.owns():
+                self.observed_operation = None
                 self.status.set_text("Completed and published")
                 self.output.clear()
                 with self.output:
                     await success(result)
         except (CrisprDrawerError, OSError, ValueError, RuntimeError) as error:
             if self.owns():
+                self.observed_operation = None
                 self.status.set_text(str(error))
         finally:
             if self.owns():

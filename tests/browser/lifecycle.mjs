@@ -42,6 +42,7 @@ try {
   await untilFile('finished-reload');
   await page.waitForTimeout(200);
   assert(await page.getByRole('button',{name:'Design guides',exact:true}).isEnabled());
+  await page.getByText('Operation finished; check inventory or Completed Results before another submission',{exact:true}).waitFor();
   await page.goto(base+'/genomes');
   await page.getByRole('button',{name:'Refresh inventory',exact:true}).waitFor();
   assert(await page.getByText('Reload test',{exact:true}).count());
