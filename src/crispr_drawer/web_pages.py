@@ -37,7 +37,7 @@ from crispr_drawer.web_shell import shell
 RUN_GUIDANCE = (
     "Runs are synchronous. Work may finish after disconnect while the server lives, "
     "but never resumes after server restart. Check Completed Results before resubmitting. "
-    "Uploaded files need re-upload after leaving or reloading this page."
+    "Submission consumes uploads; upload again for another run or after leaving/reloading."
 )
 
 
@@ -53,6 +53,7 @@ class WorkflowPage:
         self.tab["web_owner"] = self.token
         self.state = dict(self.tab.get(namespace, {}))
         self.uploads: dict[str, Any] = {}
+        self.upload_clearers: dict[str, Callable[[], None]] = {}
         self.controls: list[Any] = []
         self.active = True
         self.local_busy = False
@@ -151,6 +152,12 @@ class WorkflowPage:
 
         widget = upload_widget(f"{label} ({limit:,} bytes maximum)", limit, receive, rejected)
         widget.on("removed", clear)
+
+        def reset() -> None:
+            clear()
+            widget.reset()
+
+        self.upload_clearers[key] = reset
         self.controls.append(widget)
 
     def busy(self) -> bool:
@@ -204,6 +211,8 @@ class WorkflowPage:
         paths = dict(self.uploads)
         operation = accept_operation(self.tab, self.tab_id, tuple(paths.values()))
         self.uploads.clear()  # Transfer before the first await; disconnect cannot release inputs.
+        for key in paths:
+            self.upload_clearers[key]()
         self.poll()
         try:
             result = await execute_operation(operation, lambda: callback(operation, paths))

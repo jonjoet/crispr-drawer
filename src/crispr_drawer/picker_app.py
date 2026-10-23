@@ -313,7 +313,9 @@ class PickerPage:
             return True
         with ui.dialog() as dialog, ui.card():
             ui.label("Discard unsaved changes in this tab?")
-            ui.button("Keep draft", on_click=lambda: dialog.submit(False))
+            ui.button("Keep draft", on_click=lambda: dialog.submit(False)).props(
+                "outline color=dark"
+            )
             ui.button("Discard changes", on_click=lambda: dialog.submit(True))
         result = await dialog
         return self.controller.owns_tab() and result is True
@@ -548,7 +550,9 @@ class PickerPage:
                 ".some(d=>d.guide_id===e.data.guide_id);"
                 "emit({guide_id:e.data.guide_id,selected:!selected});}}",
             )
-            ui.button("Reset view", on_click=lambda: self.locate(context, None))
+            ui.button("Reset view", on_click=lambda: self.locate(context, None)).props(
+                "outline color=dark"
+            )
             self.grid = (
                 ui.aggrid(
                     {
@@ -690,7 +694,7 @@ class PickerPage:
                     ui.button(
                         "Remove target " + target.target_id,
                         on_click=lambda t=target.target_id: self.remove_target(context, t),
-                    )
+                    ).props("outline color=dark")
                 for guide_id in ids:
                     with ui.row().classes("items-center"):
                         ui.label(guide_id)
@@ -699,13 +703,13 @@ class PickerPage:
                             on_click=lambda g=guide_id: self.perform(
                                 "Locate guide", lambda: self.locate_tray(g)
                             ),
-                        )
+                        ).props("outline color=dark")
                         ui.button(
                             "Remove " + guide_id,
                             on_click=lambda g=guide_id: self.pick(
                                 context, {"guide_id": g, "selected": False}
                             ),
-                        )
+                        ).props("outline color=dark")
 
     def remove_target(self, context: dict[str, Any], target_id: str) -> None:
         if self.working or not self.controller.owns_tab() or context != self.controller.context():
@@ -839,7 +843,7 @@ class PickerPage:
                     remove = ui.button(
                         "Remove scaffold " + scaffold.scaffold_id,
                         on_click=lambda i=index: self.remove_scaffold(i),
-                    )
+                    ).props("outline color=dark")
                     self.scaffold_controls.extend((leading, trailing, remove))
         self.update_controls()
         self.warn_inputs()
