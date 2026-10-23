@@ -6,8 +6,9 @@ Author model: gpt-6-astra
 
 Base examined: `34c3acf2ce6398b9f4deee51d571e6b692c39ef8`, branch `interface-overhaul`.
 
-Status: independently reviewed and ready for implementation, beginning with the browser
-feasibility gate. Both plan findings are closed; no Phase 2 implementation has started.
+Status: implemented and independently reviewed; both implementation findings are fixed and
+closed. Astra returned **Ship Phase 2**. See the completion
+record below for exact evidence, source identity, and verification limits.
 The [brief](BRIEF.md) governs. Phase 1 is committed and reviewed; its C1–C6 library
 contracts are the starting point, not proposals to redesign. Choices below are implementation
 proposals unless explicitly identified as user decisions.
@@ -283,7 +284,8 @@ Local NiceGUI 3.18.0 reference inspected: `~/qbk-code/ag-api-ref/nicegui/INDEX.m
 [AG Grid](https://nicegui.io/documentation/aggrid),
 [storage](https://nicegui.io/documentation/storage).
 The web fetcher could not render those live markdown responses during planning; implementation
-must verify the actual pinned package APIs in its image. No browser feasibility test has run yet.
+had to verify the actual pinned package APIs in its image. Browser feasibility and implementation
+verification are now complete; see the completion record below.
 
 Initial independent review: gpt-6.1-sol xhigh fast, Ponytail FULL, returned two findings: a
 controller-local guard did not cover saves finishing after page reload, and upload limits did not
@@ -298,3 +300,57 @@ Full closure report:
 Reviewed plan snapshot SHA-256:
 `fa767ebcbc27f3a6dc720cb86ea45b91d0a461fc6b1d1505bba4c820f2d3136c`.
 Only status/review-record text changed after that snapshot; implementation requirements are unchanged.
+
+## Implementation completion — 2026-10-23
+
+Implemented by gpt-6.1-sol xhigh fast (Ponytail FULL), agent
+`e9af19ef-3f09-422d-9656-a8874096c77a`, on base
+`777fbf54b83fbd7341cfeceb5fb09a6d93345a00`. Independent implementation reviewer:
+gpt-6-astra xhigh, agent `5c59f426-1638-4180-ab7a-e810e0be0186`.
+The reviewed implementation contains 35 changed/new paths; subsequent coordinator changes only
+update completion records in this plan and BRIEF.md.
+
+The picker includes the canvas track, linked Community table, target/tray state, guarded named
+saves, tab reload ownership, original/long/wide ZIP exports, and bounded saved/imported scaffold
+assembly. The browser feasibility gate passed without a framework change. Streamlit and CLI
+remain available; Phase 3 workflows remain deferred. See `docs/guide-picker.md` for launch and
+durable verification recipes. Picker-owned scratch uses a 24-hour creation lease with startup
+and hourly expiry; the reviewer found no separate lifecycle blocker.
+
+The initial code review found two issues: busy scaffold controls could display end slots that
+disagreed with exports, and imported-table assembly lacked its ordered spacer preview. Both were
+fixed and independently closed. Busy/late edits now restore authoritative controls; the read-only
+preview shows target, ordinal, canonical ID and spacer in validated order. The same browser
+regression fails the original image and passes the corrected one. The reviewer independently
+recomputed corrected downloads and verified displayed ordering and provenance.
+
+Exact evidence:
+
+- Initial implementation handoff and broad acceptance:
+  `/home/qbk/qbk-code/tmp/crispr-phase2-verification-20261023T023642Z/final-corrected/latest-runtime/HANDOFF.md`
+- Initial independent review:
+  `/home/qbk/qbk-code/tmp/crispr-phase2-code-review-20261023T032400Z/ASTRA-REVIEW.md`
+- Definitive correction handoff, exact logs/images/download paths and evidence index:
+  `/home/qbk/qbk-code/tmp/crispr-phase2-review-fixes-20261023T033740Z/HANDOFF.md`
+- Final source manifest:
+  `/home/qbk/qbk-code/tmp/crispr-phase2-review-fixes-20261023T033740Z/final-source-v2-hashes.json`
+  SHA-256 `ae7b5343898fc8bdb0e324c2ea38487c159a34ef46dcdc87d047997525d9176e`.
+- Independent closure verdict, **Ship Phase 2**:
+  `/home/qbk/qbk-code/tmp/crispr-phase2-code-review-20261023T032400Z/closure/ASTRA-CLOSURE-REVIEW.md`
+
+Corrected runtime image:
+`sha256:11ba59b020103fe7743b780a1153124d5c2b2d82e58337da25fbdb3efa6d7482`.
+Final test image:
+`sha256:81268e6c69468baf26d50a68702f8b750ca9cf1396e25d3871567de4e566a9a9`.
+The corrected application passed 205 tests, with one opt-in live NCBI skip and one host-UID
+deselection covered by a separate default-UID pass. That full suite used test image
+`sha256:0a81e9daca97426720c3e37599e95f9f6ca3374e75ef93c47076033e6bfea0e2`;
+the final snapshot adds only a two-line browser synchronization wait, with identical application
+and Python test bytes. The final test image passed 24 affected tests, Ruff, strict mypy and source
+checks; corrected runtime browser tests and independent download/provenance comparisons passed.
+
+The initial implementation's broad browser, Compose, Streamlit, geometry and performance evidence
+retains its original image scope and was not rerun for the narrow page fixes. The closure reviewer
+checked retained artifacts and identities rather than rerunning pytest/browser tests. Legacy KIM
+precision checks and live NCBI were not rerun. All 428 source hashes and 56 indexed evidence hashes
+matched at closure. No implementation requirement changed in these completion-only doc updates.

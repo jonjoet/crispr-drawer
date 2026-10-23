@@ -1,0 +1,177 @@
+# Pick guides from completed results
+
+The separate NiceGUI picker opens existing completed guide results. Keep using Streamlit for guide
+submission, Homarm and genome management. Both interfaces use the same image, library and stored
+results. No search runs when opening the picker.
+
+## Launch
+
+The console entrypoint defaults to `127.0.0.1:8502`:
+
+```bash
+crispr-drawer-picker
+```
+
+The image's default command remains Streamlit. To run the picker **instead of** Streamlit in the
+existing Compose service, use the same project and explicit existing mounts, then:
+
+```bash
+CRISPR_DRAWER_PORT=8502 docker compose -f compose.yaml -f compose.picker.yaml config
+CRISPR_DRAWER_PORT=8502 docker compose -f compose.yaml -f compose.picker.yaml up --build -d app
+```
+
+The override launches the picker directly, bypasses startup genome/staging cleanup, makes genomes
+and results read-only, and checks `/healthz`. It retains the existing nonroot user, read-only root,
+dropped capabilities, no-new-privileges and tmpfs settings. The container listens on 8501 and the
+host defaults to loopback 8502. Use existing `.env` mounts; do not start a differently named Compose
+project with new empty volumes when looking for old results.
+
+For **simultaneous** use, leave the Streamlit Compose service unchanged and launch one separately
+named picker container from the same image. Choose four distinct existing absolute host directories
+below; results/genomes are read-only. For named volumes, replace each corresponding `type=bind,src=`
+with `type=volume,src=` and the exact existing volume name. Do not invent new volume names.
+
+```bash
+docker compose up -d app
+docker run -d --name crispr-guide-picker \
+  --user 10001:10001 --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+  --tmpfs /tmp:size=64m,uid=10001,gid=10001,mode=1770 \
+  --tmpfs /home/crispr:size=16m,uid=10001,gid=10001,mode=0700 \
+  --mount type=bind,src="$PICKER_SCRATCH",dst=/scratch \
+  --mount type=bind,src="$PICKER_GENOMES",dst=/genomes,readonly \
+  --mount type=bind,src="$PICKER_RESULTS",dst=/results,readonly \
+  --mount type=bind,src="$PICKER_SELECTIONS",dst=/selections \
+  --env CRISPR_DRAWER_SELECTIONS=/selections --env NICEGUI_STORAGE_PATH=/tmp/nicegui \
+  -p 127.0.0.1:8502:8501 --entrypoint crispr-drawer-picker \
+  --health-cmd 'python3 -c "import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8501/healthz\", timeout=3)"' \
+  crispr-drawer:local --host 0.0.0.0 --port 8501
+```
+
+Writable bind directories must belong to the runtime UID/GID. For verification, using the host
+UID/GID is supported; adjust both tmpfs owners too. No storage root is served as a static directory.
+
+## Choose, save and export
+
+Refresh completed results, choose one, and enter a selection name and positive common guide count
+(default 3). This count caps each target independently. Target buttons show selected/count, total
+guides and status. Failed and successful empty targets remain visible with diagnostics. Current
+target warnings are shown above the track.
+
+Click one guide body or gold PAM, or edit its Selected checkbox. Blue and purple indicate strand;
+a dark outline indicates selection. The axis uses target-local zero-based boundaries; table and
+tooltips show `[start, end)`. Wheel/slider zoom and drag pan expose overlapping alternatives and
+reference base letters. Row/tray Locate zooms to one guide without selecting it. Reset view restores
+the full target. Optional GFF3 annotations have a separate aligned interval track. Cut positions
+remain unavailable. Scores are model outputs; `NA` remains distinct from numeric zero.
+
+Table sorting and filtering do not change picks or export order. The tray spans every target.
+Individual additions obey the cap; a rejected addition leaves every view unchanged. Removal and
+explicit removal of a target's picks are supported. Apply name and count validates any count decrease.
+
+Unsaved drafts survive same-tab reload/reconnect within the running server's 24-hour tab lifetime.
+Save to retain them after server restart. Reload revalidates the source; a missing or changed source
+blocks editing and preserves the draft until explicit discard. Replacing dirty work asks for local
+discard confirmation. A duplicated tab has an independent draft.
+
+Saved records are shared by everyone with access. Names can repeat; choose by result, timestamp
+and short ID. Saving checks the revision originally opened. If another tab saved first, your draft
+remains intact: reopen to adopt that record, or Save as new to keep your work. A save already writing
+during reload may finish on disk; its completion cannot replace the new draft. The next stale save
+still reports a conflict.
+
+Save changes before downloading. Original, long and wide table ZIPs each contain `selected-guides.tsv`
+and `provenance.json`. Partial and empty selections are valid. Exports always use original source
+order and revalidate both the saved revision and immutable source.
+
+## Assemble with scaffolds or reuse a table
+
+Upload independently named ordered FASTAs. Each has one or more nonempty fragments. N fragments
+give N−1 internal slots; leading and trailing slots are independently off by default. One fragment
+supports either end (one spacer) or both ends (two spacers). The view shows fragment/slot counts and
+reports incomplete targets before export. Changing scaffolds never changes picks. Every included
+target needs exactly the common count and every scaffold needs that many effective slots.
+
+Build from a clean saved selection, or choose **Assemble from table** and upload a library-format
+long/wide TSV. The latter works with no results available and leaves the picker draft alone. Imported
+tables show a read-only preview grouped by target: explicit ordinal, canonical guide ID and spacer.
+The preview follows validated ordinals even when uploaded rows are physically shuffled. Imported
+provenance remains an unverified claim, never a saved C4 selection. Scaffold controls pause during
+I/O; changes arriving while busy restore the authoritative slot settings. A construct contains one target's
+already oriented, profile-derived spacers in source-table order, applied to every supplied scaffold.
+Downloads contain `constructs.csv`, `constructs.fasta` and `provenance.json` together.
+
+UI limits: 20 MB per table, 2 MB per scaffold, 10 scaffolds/20 MB combined, and **10,000,000 total
+assembled bases** across target/scaffold pairs. The last limit is calculated before assembly as
+`target_count * total_fragment_bases + scaffold_count * total_selected_spacer_bases`. It also applies
+to imported tables; it bounds sequence expansion, not exact memory or ZIP bytes. Library/CLI limits
+are unchanged. Scaffold/table uploads may require re-upload after reload. Client filenames never
+become server destinations. Unique marked picker scratch snapshots and ZIPs remain available for
+24 hours, then expire on an hourly/startup pass; no shared scratch or evidence directories are swept.
+
+## Reproduce verification
+
+Use a fresh run under `~/qbk-code/tmp`; write `RUN.txt` with commit, dirty state, UTC start and purpose
+before other evidence. Preserve every attempt. Snapshot the actual dirty source, then build it:
+
+```bash
+python3 scripts/snapshot-source.py "$PICKER_RUN" final-source
+docker build --target test --build-arg VCS_REF="$(git rev-parse HEAD)-dirty" \
+  -t crispr-drawer:picker-test . > "$PICKER_RUN/build.log" 2>&1
+docker image inspect crispr-drawer:picker-test > "$PICKER_RUN/image.json"
+docker run --rm --user "$(id -u):$(id -g)" --entrypoint pytest \
+  --mount type=bind,src="$PICKER_RUN",dst=/evidence \
+  crispr-drawer:picker-test -q -p no:cacheprovider \
+  --basetemp /evidence/pytest-final --junitxml /evidence/pytest-final.xml
+```
+
+Use a different basetemp for every pytest invocation. The ordinary full suite skips the opt-in live
+NCBI test; run the default-UID container test separately when using host UID for output ownership.
+Run Ruff, strict mypy, `pip check` and a packaged-JS hash check in that image. The two established
+legacy KIM precision assertions are a separate baseline issue; no science tolerance is changed here.
+
+Freshly copy and validate the retained Phase 0 TTTN bundle before browser work, retaining input
+hashes before/after. Fixture recovery instructions are in
+[`HANDOFF-2026-10-22-astra.md`](interface-overhaul/HANDOFF-2026-10-22-astra.md).
+Use the simultaneous launch above with only fresh evidence scratch/selections writable. Browser
+scripts need an existing `playwright-core` and Chromium installation (set `PLAYWRIGHT_MODULE` and
+`CHROMIUM_PATH` for your host); no npm frontend build is involved:
+
+```bash
+RUN_DIR="$PICKER_RUN/browser" PICKER_URL=http://127.0.0.1:8502 \
+  node tests/browser/acceptance.mjs
+# Check ZIP inventory, exact rows, source order, hashes and hand-built sequences inside the image:
+python3 tests/browser/verify_downloads.py DOWNLOAD_DIRECTORY TTTN_BUNDLE_DIRECTORY
+```
+
+Create the browser subdirectory and its matching `RUN.txt` first. The script saves console logs,
+screenshots, actual downloads and state assertions. `reimport.mjs` takes `TABLE_LONG`, `TABLE_WIDE`,
+and `ONE_GUIDE_TABLE` paths and runs against a second picker with an explicitly empty results root.
+It checks both table layouts and independent single-fragment leading/trailing slots.
+`prepare_dense.py WORK_DIRECTORY RESULTS_DIRECTORY` creates a sealed synthetic dense fixture using
+test builders (`PYTHONPATH=/app/tests/unit`); `performance.mjs` measures real and synthetic tracks,
+toggle round-trips, frame timings and partial-message sizes. It distinguishes synthetic geometry
+from biological acceptance. `gate_app.py`/`gate.mjs` retain the original minimal render proof.
+
+For deterministic reload races, launch `python3 tests/browser/race_app.py --host 0.0.0.0 --port 8501`
+from the same test image with `PICKER_TEST_CONTROLS=/controls` and a writable fresh control-directory
+mount. `races.mjs` uses that host directory as `PICKER_TEST_CONTROLS`; it pauses one real save after
+disk replacement and one real load before completion. The product entrypoint never enables these
+barriers. The recipe checks newer draft ownership, stale-checksum conflict/recovery, independent
+tabs and another browser's responsiveness. Leave logs/control files and stopped containers available
+for inspection; never prune shared images, volumes or other users' data.
+
+For the busy scaffold/import preview regression, use that barrier entrypoint with empty results and
+fresh control files. Run `review_fixes.mjs` with `RUN_DIR`, `PICKER_URL` and the host
+`PICKER_TEST_CONTROLS` path. It sends late slot events during a paused refresh, then verifies ordinary
+edits after completion and both imported layouts, including shuffled long rows. Check downloaded
+sequences, displayed flags and provenance independently with
+`python3 tests/browser/verify_review_fixes.py "$RUN_DIR"`. Preserve its expanded CSV/FASTA/provenance,
+screenshots and observations alongside the browser console log. Use a short host `TMPDIR` under
+`~/qbk-code/tmp` with its own `RUN.txt` if Chromium's Unix socket exceeds the path length limit.
+
+`failures.mjs` takes `TABLE_LONG` and a picker whose private verification results root contains a
+valid TTTN copy, `broken-result/run_metadata.json` containing `{}`, and a `symlink-result` pointing
+to the valid copy. It checks plain-text rendering, rejected uploads/paths, empty and partial exports,
+and incomplete construct refusal. It writes the saved record ID to `failures.json`. Restart that
+picker and run it again with `REOPEN_SELECTION_ID` to verify durable reopen independently of a tab
+draft. Keep these deliberately bad fixtures separate from normal results and hash them before/after.

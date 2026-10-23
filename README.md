@@ -16,9 +16,11 @@ deterministic ZIP downloads. Milestone 4 implements complete-donor Homarm with p
 explicit terminal-hit/pair evidence, and genome-scale bundles. Milestone 5 adds the thin Streamlit
 pages, completed-result downloads, browser acceptance, and the production Compose access model.
 
-The interface overhaul's Phase 1 adds manual saved guide selections, reusable long/wide tables,
-and scaffold-based construct assembly through the library and CLI. The
-[overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work; graphical picking is Phase 2.
+The interface overhaul adds manual saved guide selections, reusable long/wide tables,
+and scaffold-based construct assembly through the library and CLI. Its separate NiceGUI picker
+opens completed results with a linked, zoomable guide track and table. The
+[overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work.
+See [the picker guide](docs/guide-picker.md) for launch, shared saves, drafts and downloads.
 
 ## Safety and scope
 

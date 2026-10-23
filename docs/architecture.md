@@ -45,6 +45,22 @@ imports; `constructs.py` interleaves profile-derived spacers and ordered FASTA f
 tables carry unverified source claims and cannot create a verified saved selection. The CLI is a
 thin adapter to these functions. See [guide selections](guide-selections.md).
 
+The separate NiceGUI 3.18 picker is another adapter. `picker.py` holds a controller per connected
+client and deterministic track/table projections; `picker_io.py` runs validation, snapshotting,
+assembly and ZIP work in NiceGUI I/O workers. `picker_app.py` builds the page. The packaged
+`picker_track.js` draws ECharts custom graphics and visible reference letters; AG Grid uses only
+Community modules. Selection updates send one row transaction and a silent outline series, retaining
+filters and viewport. Scores, canonical IDs and geometry come directly from the Phase 1 library.
+
+Only the current tab controller may replace its draft. A new random ownership token is installed
+before awaited restoration; every awaited completion checks it and the result/target generation.
+Old saves can still finish their atomic disk write, so ownership never substitutes for the saved
+record checksum. Drafts live in memory for up to 24 hours and disappear on server restart. Named
+records remain durable. ZIPs contain only known export files and are served through single-use
+NiceGUI download routes; storage roots are not exposed as static directories. Marked, unique picker
+scratch directories expire after 24 hours, with hourly expiry and a startup pass. The UI checks a
+10,000,000 assembled-base budget across all target/scaffold pairs before calling the assembler.
+
 Expensive work completes in scratch. Publication then creates `.staging/<id>` on the destination
 volume, copies the final artifact set, verifies copied checksums, and atomically renames it to a
 final sibling. Normal failures remove their own staging directory. Startup and the administrative

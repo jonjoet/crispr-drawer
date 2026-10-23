@@ -1,6 +1,6 @@
 # Manual guide selections and constructs
 
-Phase 1 exposes library and CLI contracts. Graphical picking is Phase 2. No automatic ranking,
+The library and CLI contracts also back the [NiceGUI picker](guide-picker.md). No automatic ranking,
 spacing constraint, or cross-result migration is applied. A common positive
 `max_guides_per_target` caps every target independently: three picks on each of two targets is six
 picks total. Partial, unequal, and empty selections can be saved and exported as tables.
@@ -51,6 +51,10 @@ the validated selection, source result, and record checksum. Updates require
 across comparison and atomic JSON replacement. Validation/stale/write failures preserve the old
 record. Symlink roots, records, and locks are refused. Creation and source identity cannot change.
 Missing source results and metadata mismatches reject reopen/export; no silent recovery is applied.
+
+`store.discover()` returns structural summaries and per-file issues without loading source bundles.
+It refuses malformed names and symlinks. A missing root is an empty list; an unreadable root is an
+error. Reopening always performs the full source validation above.
 
 ```bash
 crispr-drawer guides selection save --result-id example --name "Manual set" \

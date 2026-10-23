@@ -4,13 +4,13 @@ Date: 2026-10-19; updated 2026-10-23
 
 Branch: `interface-overhaul`, from `main` at `e74c1e302b571b6a6e507c27a894e26ffe192fc7`
 
-Status: Phases 0 and 1 complete. The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
+Status: Phases 0–2 complete. The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
 verification, and independent review closure. Sol implemented C1–C6; Astra reviewed the code and
 closed both findings after fixes. Opus review was blocked by a provider safeguard.
-The [Phase 2 plan](PHASE-2-PLAN.md) is independently reviewed and ready for implementation.
-Sol closed both plan findings: protection against old asynchronous completions after reload and
-a budget for assembled sequence expansion. UI implementation has not started; the first step is
-the plan's real-browser feasibility gate.
+The [Phase 2 plan](PHASE-2-PLAN.md) records the completed picker, real-browser acceptance,
+and independent implementation review. Sol implemented it; Astra closed both findings after fixes
+and returned **Ship Phase 2**. Phase 3 remains the port of
+search submission, Homarm, and genome management; its detailed plan and review come next.
 This brief is the governing summary for the overhaul, including the user decisions recorded in
 handoff sections 3a–3c and the subsequent rulings below. It is not an implementation plan.
 Where it conflicts with the UI sections of `PROJECT_BRIEF.md` or `docs/architecture.md`, this brief

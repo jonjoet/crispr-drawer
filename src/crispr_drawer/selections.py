@@ -18,7 +18,7 @@ from typing import cast
 from crispr_drawer.config import ConfigurationError, StorageConfig
 from crispr_drawer.errors import InputValidationError, ManifestValidationError, PublicationError
 from crispr_drawer.guide_exports import _utc_now, _validate_result_id
-from crispr_drawer.guide_results import CompletedGuideResult, load_guide_result
+from crispr_drawer.guide_results import CompletedGuideResult, load_guide_result, validate_guide_id
 from crispr_drawer.models import (
     _SHA256,
     _array,
@@ -73,6 +73,18 @@ class GuideSelection:
         return selection._ordered(result)
 
     def validate(self, result: CompletedGuideResult) -> None:
+        self.validate_structure()
+        if (
+            self.result_id != result.result_id
+            or self.run_metadata_sha256 != result.run_metadata_sha256
+        ):
+            raise ManifestValidationError("selection result identity/metadata checksum mismatch")
+        known = {guide.guide_id: guide.row.target_id for guide in result.guides}
+        if set(self.guide_ids) - known.keys():
+            raise InputValidationError("selection contains unknown guide IDs")
+
+    def validate_structure(self) -> None:
+        """Validate a record summary without reopening its immutable source bundle."""
         if self.schema_version != SELECTION_SCHEMA:
             raise ManifestValidationError("unsupported guide selection schema")
         validate_genome_id(self.selection_id)
@@ -86,17 +98,14 @@ class GuideSelection:
         validate_utc_timestamp(self.updated_at)
         if datetime.fromisoformat(self.updated_at) < datetime.fromisoformat(self.created_at):
             raise ManifestValidationError("selection updated_at precedes created_at")
-        if (
-            self.result_id != result.result_id
-            or self.run_metadata_sha256 != result.run_metadata_sha256
-        ):
-            raise ManifestValidationError("selection result identity/metadata checksum mismatch")
         if len(set(self.guide_ids)) != len(self.guide_ids):
             raise InputValidationError("selection guide IDs must be unique")
-        known = {guide.guide_id: guide.row.target_id for guide in result.guides}
-        if set(self.guide_ids) - known.keys():
-            raise InputValidationError("selection contains unknown guide IDs")
-        counts = Counter(known[guide_id] for guide_id in self.guide_ids)
+        counts: Counter[str] = Counter()
+        for guide_id in self.guide_ids:
+            parts = guide_id.split("/")
+            if len(parts) != 2 or validate_guide_id(*parts) != guide_id:
+                raise InputValidationError("selection contains an invalid guide ID")
+            counts[parts[0]] += 1
         if any(count > self.max_guides_per_target for count in counts.values()):
             raise InputValidationError("selection exceeds max_guides_per_target on a target")
 
@@ -175,6 +184,20 @@ class LoadedSelection:
     record_sha256: str
 
 
+@dataclass(frozen=True, slots=True)
+class SelectionSummary:
+    selection_id: str
+    name: str
+    result_id: str
+    updated_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionIssue:
+    filename: str
+    message: str
+
+
 def refuse_symlinks(path: Path) -> None:
     if any(part.is_symlink() for part in (path, *path.parents)):
         raise InputValidationError(f"symlink paths are not permitted: {path}")
@@ -183,6 +206,38 @@ def refuse_symlinks(path: Path) -> None:
 @dataclass(frozen=True, slots=True)
 class SelectionStore:
     storage: StorageConfig
+
+    def discover(self) -> tuple[tuple[SelectionSummary, ...], tuple[SelectionIssue, ...]]:
+        """List structural summaries once; source bindings are fully checked on reopen."""
+        root = self._root()
+        summaries: list[SelectionSummary] = []
+        issues: list[SelectionIssue] = []
+        if not root.exists():
+            return (), ()
+        try:
+            paths = sorted(root.iterdir())
+        except OSError as error:
+            raise PublicationError(f"cannot list selections: {error}") from error
+        for path in paths:
+            if path.name.startswith("."):
+                continue
+            try:
+                if path.suffix != ".json":
+                    raise InputValidationError("selection records must be JSON files")
+                validate_genome_id(path.stem)
+                data = _read_record(path)
+                selection = GuideSelection.from_json(cast(object, json.loads(data)))
+                selection.validate_structure()
+                if selection.selection_id != path.stem:
+                    raise ManifestValidationError("selection filename and ID disagree")
+                if data != canonical_json_bytes(selection.to_json()):
+                    raise ManifestValidationError("selection record is not canonical JSON")
+                summaries.append(SelectionSummary(selection.selection_id, selection.name,
+                                                  selection.result_id, selection.updated_at))
+            except (ValueError, PublicationError, ManifestValidationError) as error:
+                issues.append(SelectionIssue(path.name, str(error)))
+        summaries.sort(key=lambda s: (s.updated_at, s.selection_id), reverse=True)
+        return tuple(summaries), tuple(issues)
 
     def _root(self) -> Path:
         try:

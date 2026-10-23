@@ -1,0 +1,80 @@
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+
+export async function launch() {
+  const dir=process.env.RUN_DIR;
+  assert(dir && fs.existsSync(`${dir}/RUN.txt`),'RUN_DIR with RUN.txt required');
+  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || '/home/qbk/qbk-code/node_modules/playwright-core/index.mjs');
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || '/home/qbk/.cache/ms-playwright/chromium-1246/chrome-linux64/chrome'});
+  const context=await browser.newContext({viewport:{width:1650,height:1150},acceptDownloads:true});
+  const page=await context.newPage(), logs=[];
+  const watch=p=>{p.on('console',m=>logs.push({type:m.type(),text:m.text()}));p.on('pageerror',e=>logs.push({type:'pageerror',text:e.message}));};
+  watch(page);
+  return {dir,browser,context,page,logs,watch,async close(){
+    fs.writeFileSync(`${dir}/console.json`,JSON.stringify(logs,null,2));await browser.close();
+  }};
+}
+
+export async function select(page,label,value) {
+  await page.getByRole('combobox',{name:label,exact:true}).click();
+  await page.getByRole('option').filter({hasText:value}).click();
+}
+export async function state(page) {
+  return page.locator('[data-draft]').evaluate(e=>JSON.parse(e.getAttribute('data-draft')));
+}
+export async function waitIds(page,ids) {
+  await page.waitForFunction(ids=>{
+    const e=document.querySelector('[data-draft]'); if(!e) return false;
+    const got=JSON.parse(e.getAttribute('data-draft')).ids;
+    return JSON.stringify([...got].sort())===JSON.stringify([...ids].sort());
+  },ids);
+}
+export async function chart(page,fn,arg) {
+  return page.evaluate(({fn,arg})=>{
+    const node=document.querySelector('.picker-track');
+    const c=getElement(Number(node.id.slice(1))).chart;
+    return Function('c','arg',`return (${fn})(c,arg)`)(c,arg);
+  },{fn:fn.toString(),arg});
+}
+export async function grid(page,fn,arg) {
+  return page.evaluate(({fn,arg})=>{
+    const node=document.querySelector('.picker-grid');
+    const api=getElement(Number(node.id.slice(1))).api;
+    return Function('api','arg',`return (${fn})(api,arg)`)(api,arg);
+  },{fn:fn.toString(),arg});
+}
+export async function target(page,id) {
+  const previous=await page.locator('.picker-grid').getAttribute('id');
+  await page.getByRole('button',{name:new RegExp('^'+id+' ·')}).click();
+  await page.waitForFunction(({id,previous})=>document.querySelector('.picker-grid') &&
+    document.querySelector('.picker-grid').id!==previous &&
+    getElement(Number(document.querySelector('.picker-grid').id.slice(1))).api.getDisplayedRowAtIndex(0)?.data.guide_id.startsWith(id+'/'),{id,previous});
+}
+export async function canvasClick(page,id,part='body') {
+  const guide=await chart(page,(c,id)=>c.getOption().series.find(s=>s.id==='guides').data.find(d=>d.guide_id===id),id);
+  assert(guide,'guide exists in loaded target');
+  const [s,e,lane,ps,pe]=guide.value;
+  await chart(page,(c,g)=>c.dispatchAction({type:'dataZoom',startValue:Math.max(0,g.value[0]-15),endValue:g.value[1]+15}),guide);
+  await page.locator('.picker-track').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(100);
+  const point=await chart(page,(c,p)=>c.convertToPixel({gridIndex:0},p),[part==='pam'?(ps+pe)/2:(ps===s?(pe+e)/2:(s+ps)/2),lane]);
+  const rect=await page.locator('.picker-track').boundingBox();
+  const started=performance.now();
+  await page.mouse.click(rect.x+point[0],rect.y+point[1]);
+  return started;
+}
+export async function checkbox(page,id) {
+  await grid(page,(api,id)=>api.ensureNodeVisible(api.getRowNode(id),'middle'),id);
+  const cell=page.locator(`.ag-row[row-id="${id}"] .ag-cell[col-id="selected"]`);
+  await cell.scrollIntoViewIfNeeded();
+  await cell.click();
+}
+export async function download(page,button,path) {
+  const promise=page.waitForEvent('download');
+  await page.getByRole('button',{name:button,exact:true}).click();
+  const result=await promise;await result.saveAs(path);
+  assert.equal(await result.failure(),null);
+}
+export async function upload(page,label,name,content) {
+  await page.locator('.q-uploader').filter({hasText:label}).locator('input[type=file]').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from(content)});
+}

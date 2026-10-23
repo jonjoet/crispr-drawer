@@ -291,3 +291,11 @@ Representative donor data is not transferred into development. Use
 genome/guide smoke, Homarm biological expectations, checksums and provenance, restart persistence,
 resource observations, and every deviation. Local synthetic tests do not claim that this
 deployment-specific biological policy has already been validated.
+
+## Completed-result guide picker
+
+The separate NiceGUI picker keeps the default Streamlit deployment intact. See
+[guide-picker.md](guide-picker.md) for the one-service Compose override, the simultaneous nonroot
+container recipe, read-only input mounts, shared-save conflicts, draft lifetime, downloads and
+verification. Set `CRISPR_DRAWER_PORT=8502` with `compose.picker.yaml`; its health endpoint is
+`/healthz` and it bypasses staging cleanup.

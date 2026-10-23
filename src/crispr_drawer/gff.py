@@ -3,10 +3,39 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 from crispr_drawer.errors import InputValidationError
 from crispr_drawer.models import SequenceRecord
+
+
+@dataclass(frozen=True, slots=True)
+class Annotation:
+    target_id: str
+    start: int
+    end: int
+    feature_type: str
+    strand: str
+    label: str
+
+
+def annotation_intervals(
+    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int
+) -> tuple[Annotation, ...]:
+    """Project validated GFF3 once from inclusive coordinates to half-open boundaries."""
+    validate_gff3(path, sequences, max_bytes)
+    features = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.startswith("#"):
+            continue
+        columns = line.split("\t")
+        attributes = dict(part.split("=", 1) for part in columns[8].split(";") if "=" in part)
+        label = unquote(attributes.get("Name") or attributes.get("ID") or columns[2])
+        features.append(Annotation(columns[0], int(columns[3]) - 1, int(columns[4]),
+                                   columns[2], columns[6], label))
+    return tuple(features)
 
 
 def gff3_sequence_ids(path: Path, max_bytes: int) -> tuple[str, ...]:

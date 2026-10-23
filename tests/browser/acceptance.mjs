@@ -1,0 +1,85 @@
+// Real result, browser events, durable selections and actual NiceGUI downloads.
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import {launch,select,state,waitIds,chart,grid,target,canvasClick,checkbox,download,upload} from './helpers.mjs';
+
+const run=await launch(),{page,dir}=run, report={browser:run.browser.version(),checks:[]};
+const resultId=process.env.RESULT_ID || 'cglut-cas12a-tttn-20261022t150407z';
+const selected=['CGL_RS03670/2','CGL_RS03670/185','CGL_RS14600/1','CGL_RS14600/4'];
+const url=process.env.PICKER_URL || 'http://127.0.0.1:8502';
+fs.mkdirSync(`${dir}/downloads`,{recursive:true});
+try {
+  await page.goto(url);await page.getByText(/completed guide results/).waitFor();
+  await select(page,'Completed guide result',resultId);
+  await page.getByLabel('Selection name',{exact:true}).fill('Browser acceptance '+Date.now());
+  await page.getByLabel('Guides per target',{exact:true}).fill('2');
+  await page.getByRole('button',{name:'Open result',exact:true}).click();
+  await page.waitForSelector('.picker-grid .ag-row');
+  await target(page,'CGL_RS03670');
+  await chart(page,c=>{c.pickerUpdates=[];const original=c.setOption.bind(c);c.setOption=(o,...args)=>{c.pickerUpdates.push({bytes:JSON.stringify(o).length,keys:Object.keys(o),series:o.series?.map(s=>s.id)});return original(o,...args)}});
+  await canvasClick(page,'CGL_RS03670/185','pam');await waitIds(page,[selected[1]]);
+  await canvasClick(page,'CGL_RS03670/2');await waitIds(page,selected.slice(0,2));
+  const before=await state(page);
+  await canvasClick(page,'CGL_RS03670/211');
+  await page.getByText(/selection exceeds max_guides_per_target/).waitFor();
+  assert.deepEqual((await state(page)).ids,before.ids);
+  await chart(page,c=>c.dispatchAction({type:'dataZoom',startValue:5710,endValue:5780}));
+  await page.screenshot({path:`${dir}/near-identical-guides.png`,fullPage:true});
+  await grid(page,api=>{api.applyColumnState({state:[{colId:'rank',sort:'desc'}]});api.setFilterModel({guide_id:{filterType:'text',type:'equals',filter:'CGL_RS03670/211'}})});
+  assert.equal(await grid(page,api=>api.getDisplayedRowCount()),1);
+  assert.deepEqual((await state(page)).ids,before.ids);
+  await page.getByRole('button',{name:'Locate CGL_RS03670/211',exact:true}).click();
+  await page.waitForTimeout(100);
+  assert.equal(await grid(page,api=>api.getDisplayedRowCount()),1);
+  assert.deepEqual((await state(page)).ids,before.ids);
+  await checkbox(page,'CGL_RS03670/211');
+  await page.waitForTimeout(100);assert.deepEqual((await state(page)).ids,before.ids);
+  assert.equal(await grid(page,api=>api.getRowNode('CGL_RS03670/211').data.selected),false);
+  await page.getByRole('button',{name:'Remove CGL_RS03670/185',exact:true}).click();
+  await waitIds(page,[selected[0]]);
+  await checkbox(page,'CGL_RS03670/211');await waitIds(page,[selected[0],'CGL_RS03670/211']);
+  await checkbox(page,'CGL_RS03670/211');await waitIds(page,[selected[0]]);
+  await grid(page,api=>api.setFilterModel(null));
+  await grid(page,api=>api.ensureNodeVisible(api.getRowNode('CGL_RS03670/185'),'middle'));
+  const keyboardCell=page.locator('.ag-row[row-id="CGL_RS03670/185"] .ag-cell[col-id="selected"]');
+  await keyboardCell.focus();await page.keyboard.press('Space');
+  await waitIds(page,selected.slice(0,2));
+  report.partialUpdates=await chart(page,c=>c.pickerUpdates);
+  assert(report.partialUpdates.every(u=>u.keys.join()==='series' && u.series.join()==='selection'));
+  await target(page,'CGL_RS14600');
+  await canvasClick(page,'CGL_RS14600/1');await waitIds(page,selected.slice(0,3));
+  await checkbox(page,'CGL_RS14600/4');await waitIds(page,selected);
+  report.unsaved=await state(page);assert(report.unsaved.dirty);
+  await page.reload();await page.waitForSelector('.picker-grid .ag-row');await waitIds(page,selected);
+  assert.equal((await state(page)).dirty,true);
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.getByText('Selection saved',{exact:true}).waitFor();
+  report.saved=await state(page);assert(!report.saved.dirty && report.saved.checksum);
+  await page.reload();await page.waitForSelector('.picker-grid .ag-row');await waitIds(page,selected);
+  await select(page,'Shared saved record',report.saved.selection_id.slice(0,8));
+  await page.getByRole('button',{name:'Reopen record',exact:true}).click();
+  await page.getByText('Choose individual guides in the track or Selected column',{exact:true}).waitFor();
+  for(const layout of ['original','long','wide']) {
+    await select(page,'Selected-table layout',layout);
+    await download(page,'Download selected table ZIP',`${dir}/downloads/selection-${layout}.zip`);
+  }
+  await upload(page,'Scaffold FASTA','../../never-a-server-path.fa','>a\nAC\n>b\nTTA\n>c\nGG\n');
+  await page.getByText('scaffold-1 · 3 fragments · 2 slots',{exact:true}).waitFor();
+  await upload(page,'Scaffold FASTA','single.fa','>body\nCCAA\n');
+  await page.getByText('scaffold-2 · 1 fragments · 0 slots',{exact:true}).waitFor();
+  await page.getByRole('checkbox',{name:'Leading slot scaffold-2',exact:true}).click();
+  await page.getByText('scaffold-2 · 1 fragments · 1 slots',{exact:true}).waitFor();
+  await page.getByRole('checkbox',{name:'Trailing slot scaffold-2',exact:true}).click();
+  await page.getByText('scaffold-2 · 1 fragments · 2 slots',{exact:true}).waitFor();
+  await download(page,'Build saved-selection constructs ZIP',`${dir}/downloads/constructs.zip`);
+  report.final=await state(page);assert.deepEqual(report.final.ids,report.saved.ids);
+  await page.screenshot({path:`${dir}/saved-constructs.png`,fullPage:true});
+  report.checks.push('real canvas both strands and PAM','table cap rejection and recovery','sort/filter retain hidden picks','reload unsaved draft','save/reload/reopen','all three table ZIPs','two targets x two scaffolds including single fragment end slots');
+  assert(!run.logs.some(x=>['error','pageerror'].includes(x.type)),JSON.stringify(run.logs));
+  report.passed=true;
+} finally {
+  await page.screenshot({path:`${dir}/last-page.png`,fullPage:true});
+  fs.writeFileSync(`${dir}/last-page.txt`,await page.locator('body').innerText());
+  fs.writeFileSync(`${dir}/acceptance.json`,JSON.stringify(report,null,2));
+  await run.close();
+}
