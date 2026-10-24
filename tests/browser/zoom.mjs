@@ -65,6 +65,12 @@ try {
       await page.locator('.picker-track').scrollIntoViewIfNeeded();
       const box=await page.locator('.picker-track').boundingBox();
       await page.mouse.click(box.x+(label.left+label.right)/2,box.y+label.y);await waitIds(page,[]);
+      // The summary can arrive before the queued chart method; wait for its toggle state too.
+      await page.waitForFunction(()=>{
+        const node=document.querySelector('.picker-track');
+        return getElement(Number(node.id.slice(1))).chart.getOption()
+          .series.find(s=>s.id==='selection').data.length===0;
+      });
       await page.mouse.click(box.x+(label.left+label.right)/2,box.y+label.y);await waitIds(page,[id]);
       report.rankClickIdentity=id;
     }

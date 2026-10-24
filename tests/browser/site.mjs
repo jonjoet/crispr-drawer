@@ -17,7 +17,7 @@ try {
   evidence.navigation=[];
   for (const [label,route] of [['Genomes','/genomes'],['Guide Design','/guides'],
       ['Guide Picker','/picker'],['Homarm','/homarm'],['Completed Results','/results'],['Home','/']]) {
-    await page.getByRole('link',{name:label,exact:true}).click();
+    await page.getByRole('complementary').getByRole('link',{name:label,exact:true}).click();
     await page.waitForURL(base+route);
     evidence.navigation.push({label,pathname:new URL(page.url()).pathname});
   }
