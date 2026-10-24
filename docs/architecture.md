@@ -7,7 +7,7 @@ three process-local domains behind a shared modern Python library:
 2. guide design reads one ready genome and invokes the frozen Python-2 CHOPCHOP subprocess; and
 3. Homarm reads one ready genome and invokes local minimap2 for complete donor records.
 
-The CLI, Streamlit and NiceGUI are adapters. They do not contain domain decisions and the UI never shells
+The CLI and NiceGUI are adapters. They do not contain domain decisions and the UI never shells
 out to the CLI. Python 3 never imports the vendored Python-2 modules. The image carries a
 digest-pinned Python 2.7 interpreter and hash-locked binary scoring stack solely for the CHOPCHOP
 subprocess; the modern application remains Python 3.12. The Homarm runtime copies minimap2
@@ -18,7 +18,8 @@ subprocess; the modern application remains Python 3.12. The Homarm runtime copie
 There is no Docker socket, `docker exec`, internal HTTP service, queue, scheduler, database, worker
 service or recovery spool. A submitted operation runs synchronously with its browser session. Unique scratch
 directories allow independent sessions to compute concurrently, sharing container CPU and memory.
-An interrupted active operation may be rerun; only completed, atomically published results persist.
+Disconnect can leave a worker running until completion. Restart never resumes work; inspect
+completed results before resubmitting. Named selections and atomically published results persist.
 
 The host-side Compose port defaults to loopback. Setting the host publish address to `0.0.0.0` is a
 deployment decision, not an automatic fallback. Version 1 has no authentication and makes no claim
@@ -53,8 +54,9 @@ duplicate submissions in their owning tab across reload; copied operation IDs ar
 other tabs. Inputs transfer before an await and are released only after true worker completion or
 atomic cancellation before start. Live-owned workspaces are exempt from expiry. Progress is bounded
 process-local text consumed by the current page, never widget mutations from worker threads.
-Streamlit remains the default; `compose.nicegui.yaml` enables the whole site with writable roots
-and normal startup cleanup. `compose.picker.yaml` retains the compatible read-only picker-only launch.
+The image and base Compose service start the whole site with writable roots, `/healthz`,
+scratch-backed NiceGUI storage and normal startup cleanup. `compose.nicegui.yaml` remains a
+redundant compatibility override. `compose.picker.yaml` retains the compatible read-only picker-only launch.
 
 For picking, `picker.py` holds a controller per connected
 client and deterministic track/table projections; `picker_io.py` runs validation, snapshotting,

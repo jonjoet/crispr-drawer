@@ -1,4 +1,4 @@
-"""Validated process configuration shared by CLI and Streamlit."""
+"""Validated process configuration shared by CLI and NiceGUI."""
 
 from __future__ import annotations
 

@@ -22,7 +22,7 @@ Homarm repository; accession fetch, persistence, and multi-FASTA batches are in 
 
 The following technical principles from that document remain active:
 
-- a modern Python library is the source of truth, with a thin CLI and thin Streamlit client using
+- a modern Python library is the source of truth, with a thin CLI and thin NiceGUI client using
   the same functions;
 - raw evidence and stable TSV, GFF3, BEDPE, FASTA/FAI, JBrowse-bundle, and `run_metadata.json`
   exports;
@@ -67,13 +67,13 @@ that is a simplicity decision rather than a surviving prohibition.
 
 Use one non-root application container for the first version:
 
-- Python 3 Streamlit web UI.
+- Python 3 NiceGUI web UI.
 - A separate, frozen Python 2.7 interpreter for the pinned CHOPCHOP engine.
 - Modern genome-preparation tools and Homarm/minimap2 binaries.
 - Separate mounts for fast scratch, the durable genome registry, and durable completed results.
 - No Docker socket, `docker exec`, internal service API, queue, spool protocol, database, or scheduler.
 
-All version-1 operations run synchronously with respect to the submitting Streamlit session: genome
+All version-1 operations run synchronously with respect to the submitting browser session: genome
 preparation, guide design, and Homarm call the shared library/local binaries directly and display
 progress while they run. Runs receive unique directories. There is no global job queue or long-lived
 registry lock. Other sessions may run computations concurrently and share the container's CPU and
@@ -140,7 +140,7 @@ crispr-drawer guides design
 crispr-drawer homarm check
 ```
 
-Streamlit calls the same Python functions as the CLI; it does not duplicate domain logic or shell out
+NiceGUI calls the same Python functions as the CLI; it does not duplicate domain logic or shell out
 to the CLI. The modern library's CHOPCHOP adapter invokes the frozen Python-2 interpreter and vendored
 script as a subprocess. Python 3 must never import the vendored Python-2 modules directly.
 
@@ -149,7 +149,6 @@ A reasonable starting repository shape is:
 ```text
 src/crispr_drawer/        modern models, genomes, guides, homarm, exports, CLI, UI adapters
 vendor/chopchop/          exact upstream tree, LICENSE, UPSTREAM.md, documented patches
-streamlit_app/            thin entrypoint and pages
 tests/                    unit, integration, real-tool fixtures, bundle/browser checks
 docs/                     architecture, output formats, operations, provenance
 Dockerfile                reproducible multi-stage build yielding one runtime image
@@ -194,10 +193,10 @@ use `ZebraCHOP`: that name is already used by a current zebrafish-specific CHOPC
   CHOPCHOP output/logs.
 
 Expose exactly two enzyme modes in version 1: **Cpf1 (Cas12a)** and **Cas9**. Enzyme profiles live in
-the shared library, not only in Streamlit, so CLI and UI defaults cannot drift. Selecting an enzyme
+the shared library, not only in the UI, so CLI and UI defaults cannot drift. Selecting an enzyme
 autofills its profile; PAM, guide length, maximum mismatches, and scoring method remain editable. A
 Reset button restores the selected enzyme's defaults without overwriting user changes on unrelated
-Streamlit reruns.
+page changes.
 
 The form retains the current `ccccui` baseline: target FASTA upload, PAM, guide length, maximum
 mismatches, captured warnings, result-table preview/download, and an output name derived from the
@@ -413,20 +412,17 @@ Retain a complete, auditable result bundle:
 
 Unlike guide design, Homarm's genome-scale placement tracks are central output and remain in scope.
 
-## Streamlit fit
+## Interface runtime
 
-The interface-overhaul [brief](docs/interface-overhaul/BRIEF.md) now governs UI direction. Phase 3
-provides a full NiceGUI site for genome management, guide submission, manual picking, Homarm and
-completed results in one service/container. Its sidebar and form grouping follow the Streamlit
-site. Streamlit remains the default until Phase 4; the picker-only entrypoint stays compatible.
-Both UIs call the same library and preserve engine/scorer, immutable publication and selection
-contracts. NiceGUI executes blocking work via I/O threads with tab-bound duplicate exclusion,
+The interface-overhaul [brief](docs/interface-overhaul/BRIEF.md) governs UI direction.
+The default NiceGUI site provides genome management, guide submission, manual picking, Homarm
+and completed results in one service/container. The retired Streamlit adapter has been removed;
+the picker-only entrypoint stays compatible. The CLI and UI call the same library and preserve
+engine/scorer, immutable publication and selection contracts. NiceGUI executes blocking work via I/O threads with tab-bound duplicate exclusion,
 worker-owned snapshots and visible errors; disconnect may leave work running until completion,
 while restart never resumes it. Result discovery reads metadata only; a full ZIP audit is explicit.
-See [operations](docs/operations.md#full-nicegui-site-phase-3) for switching, isolation and upload
-spool/capacity requirements. The following describes the retained Streamlit baseline.
-
-The current workload remains suitable for Streamlit:
+See [operations](docs/operations.md#full-nicegui-site) for upgrading, isolation and upload
+spool/capacity requirements. The site supports:
 
 - upload FASTA/GFF inputs;
 - invoke pinned command-line programs on the server;
@@ -434,11 +430,11 @@ The current workload remains suitable for Streamlit:
 - persist completed run directories;
 - offer the finished JBrowse/result directory as one ZIP download.
 
-Uploads and generated archives are expected to stay comfortably within the bacterial/yeast-scale
-limits. The UI must copy uploads immediately into a unique run directory and must not treat
-Streamlit session state as durable job storage. A browser disconnect or container restart does not
-resume an in-flight operation; the absence of a spool and recovery state is an intentional version-1
-tradeoff.
+Uploads and generated archives obey bacterial/yeast-scale bounds. Uploads are counted before
+multipart parsing, spooled on scratch and copied into leased workspaces. Tab state is not durable
+job storage: disconnect can leave a worker running; container replacement never resumes work.
+Completed bundles and named selections remain in their existing durable mounts. Plain Compose
+starts the full site and checks `/healthz`; no migration or second service is required.
 
 ## Open decisions before implementation
 

@@ -15,7 +15,13 @@ from crispr_drawer.errors import InputValidationError, ManifestValidationError, 
 from crispr_drawer.gff import annotation_intervals
 from crispr_drawer.guide_results import load_guide_result
 from crispr_drawer.models import SequenceRecord
-from crispr_drawer.picker import PickerController, guide_rows, guide_tracks, pack_lanes
+from crispr_drawer.picker import (
+    PickerController,
+    guide_rows,
+    guide_tracks,
+    pack_lanes,
+    track_options,
+)
 from crispr_drawer.picker_app import PickerPage, StalePage
 from crispr_drawer.picker_io import (
     ASSEMBLED_BASE_LIMIT,
@@ -71,6 +77,33 @@ def test_annotation_projection_plain_labels_and_validation(tmp_path):
     path.write_text(path.read_text().replace("\t9\t10\t", "\t9\t11\t"))
     with pytest.raises(InputValidationError, match="outside"):
         annotation_intervals(path, sequences, 1000)
+
+
+def test_circular_annotation_projects_two_fragments_on_same_reserved_lane(tmp_path):
+    _, result = controller(tmp_path)
+    target = result.targets[0]
+    length = len(target.sequence)
+    path = tmp_path / "circular.gff3"
+    original = (
+        f"##gff-version 3\n{target.target_id}\tx\tgene\t{length - 3}\t{length + 5}"
+        f"\t.\t+\t.\tID=wrapped\n{target.target_id}\tx\tregion\t1\t{length}"
+        "\t.\t+\t.\tIs_circular=true\n"
+    ).encode()
+    path.write_bytes(original)
+    features = annotation_intervals(
+        path, (SequenceRecord(target.target_id, "", length, "0" * 64),), 1000
+    )
+    assert len(features) == 2
+    options = track_options(result, target, features)
+    data = next(s["data"] for s in options["series"] if s["id"] == "annotations")
+    wrapped = [d for d in data if "crosses origin" in d["label"]]
+    assert len(wrapped) == 2
+    assert [d["value"][:2] for d in wrapped] == [[length - 4, length], [0, 5]]
+    assert wrapped[0]["value"][2] == wrapped[1]["value"][2]
+    assert wrapped[0]["value"][2] != next(
+        d["value"][2] for d in data if "crosses origin" not in d["label"]
+    )
+    assert path.read_bytes() == original
 
 
 async def test_individual_cap_targets_stale_events_and_source_order(tmp_path):

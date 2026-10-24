@@ -1,7 +1,7 @@
-"""Pure helpers for the thin Streamlit presentation layer.
+"""Pure helpers for thin presentation adapters.
 
-This module intentionally has no Streamlit dependency.  Widgets may keep form choices in
-``st.session_state``, but uploaded bytes are snapshotted to the scratch filesystem before a
+This module intentionally has no framework dependency. Widgets may keep form choices in
+framework state, but uploaded bytes are snapshotted to the scratch filesystem before a
 library workflow receives them and completed-run discovery always reads durable result trees.
 """
 

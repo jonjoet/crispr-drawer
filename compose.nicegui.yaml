@@ -1,3 +1,4 @@
+# Compatibility override: the unified site is also the base image/Compose default.
 # Same writable service and startup cleanup; stop any other writer of these roots first.
 services:
   app:

@@ -1,8 +1,10 @@
 """Full NiceGUI form flows, with real publication and deterministic external providers."""
 
 import asyncio
+import json
 import threading
 from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -98,10 +100,12 @@ async def test_guide_profile_reset_names_publication_and_one_shot_link(user, ser
     await user.should_see("Ready guide-design genome")
     set_value(user, "Enzyme", "cas9")
     await user.should_see("NGG")
+    assert next(iter(user.find("Guide length").elements)).value == 20
     set_value(user, "PAM", "NAG")
     user.find("Reset selected enzyme defaults").click()
     assert next(iter(user.find("PAM").elements)).value == "NGG"
     set_value(user, "Enzyme", "cpf1")
+    assert next(iter(user.find("Guide length").elements)).value == 21
     sequence = b"AAAA" + b"TTTA" + b"C" * 21 + b"A" * 51
     await upload(
         user, "Target FASTA", "first.fa", b">one\n" + sequence + b"\n>two\n" + sequence + b"\n"
@@ -123,6 +127,70 @@ async def test_guide_profile_reset_names_publication_and_one_shot_link(user, ser
     await user.should_see("1 selected")
     user.find(content="Save", kind=ui.button).click()
     await user.should_see("Selection saved")
+
+
+async def test_guide_summary_failure_warning_and_form_scorer(user, services, monkeypatch):
+    registry, workflow, _ = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+
+    class FailingTargetRunner(TargetAwareRunner):
+        def run(self, argv, **kwargs):
+            execution = super().run(argv, **kwargs)
+            target = Path(argv[argv.index("-Target") + 1]).read_text().splitlines()[0]
+            if target == ">bad":
+                kwargs["stderr_path"].write_text("fixture target failure\n")
+                return replace(execution, return_code=1)
+            output = kwargs["stdout_path"]
+            output.write_text(
+                output.read_text().replace("TTTACCCCCCCCCCCCCCCCCCCCC", "C" * 20 + "AGG")
+            )
+            return execution
+
+    runner = FailingTargetRunner()
+    workflow = replace(workflow, designer=replace(workflow.designer, runner=runner))
+    monkeypatch.setattr(GuideWorkflow, "from_environment", lambda: workflow)
+    await user.open("/guides")
+    await user.should_see("Ready guide-design genome")
+    set_value(user, "Enzyme", "cas9")
+    set_value(user, "Scoring method", "KIM_2018")
+    set_value(user, "Scoring method", "DOENCH_2016")
+    sequence = b"AAAA" + b"C" * 20 + b"AGG" + b"A" * 51
+    await upload(user, "Target FASTA", "mixed.fa", b">good\n" + sequence + b"\n>bad\n" + sequence)
+    user.find(content="Design guides", kind=ui.button).click()
+    await user.should_see("Completed mixed-guides", retries=30)
+    await user.should_see("candidate warning", retries=30)
+    tables = [e.rows for e in user.find(ui.table).elements]
+    status = next(rows for rows in tables if rows and "Status" in rows[0])
+    failed = next(row for row in status if row["Target"] == "bad")
+    assert failed["Status"] == "failed"
+    assert failed["Failure"] == "CHOPCHOP exited with status 1"
+    await user.should_see("fixture target failure")
+    metadata = json.loads(
+        (workflow.results_root / "mixed-guides" / "run_metadata.json").read_text()
+    )
+    assert metadata["parameters"]["scoring_method"] == "DOENCH_2016"
+
+
+@pytest.mark.parametrize(
+    "route,label", [("/guides", "Ready guide-design genome"), ("/homarm", "Ready Homarm genome")]
+)
+async def test_broken_registry_sibling_is_excluded_from_choices(user, services, route, label):
+    registry, _, _ = services
+    fasta = registry.storage.scratch / "genome.fa"
+    fasta.parent.mkdir(parents=True)
+    fasta.write_text(">chr\nACGTACGT\n")
+    registry.add_upload("sample", "Sample", fasta)
+    broken = registry.storage.genomes / "broken"
+    broken.mkdir()
+    (broken / "manifest.json").write_text("{}")
+    await user.open(route)
+    await user.should_see(label)
+    widget = next(e for e in user.find(ui.select).elements if e.label == label)
+    assert set(widget.options) == {"sample"}
+    assert widget.value == "sample"
 
 
 async def test_delayed_run_excludes_duplicate_and_other_page_remains_responsive(

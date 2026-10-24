@@ -14,6 +14,13 @@ try {
   await page.goto(base+'/');
   await page.getByText('Prepare a genome, design guides').waitFor();
   await page.screenshot({path:dir+'/home.png',fullPage:true});
+  evidence.navigation=[];
+  for (const [label,route] of [['Genomes','/genomes'],['Guide Design','/guides'],
+      ['Guide Picker','/picker'],['Homarm','/homarm'],['Completed Results','/results'],['Home','/']]) {
+    await page.getByRole('link',{name:label,exact:true}).click();
+    await page.waitForURL(base+route);
+    evidence.navigation.push({label,pathname:new URL(page.url()).pathname});
+  }
   await page.goto(base+'/genomes');
   await page.getByRole('button',{name:'Refresh inventory',exact:true}).waitFor();
   await page.waitForTimeout(300);
@@ -61,10 +68,14 @@ try {
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.getByText('Selection saved',{exact:true}).waitFor();
   evidence.saved=await state(page);assert(!evidence.saved.dirty);
+  evidence.result_id='browser-guides-'+suffix;
   await chart(page,c=>c.dispatchAction({type:'dataZoom',startValue:10,endValue:90}));
   const viewport=await chart(page,c=>c.getOption().dataZoom.map(d=>[d.startValue,d.endValue]));
   await page.getByRole('tab',{name:'Review & export',exact:true}).click();
-  await download(page,'Download selected table ZIP',dir+'/selected-table.zip');
+  for (const layout of ['original','long','wide']) {
+    await select(page,'Selected-table layout',layout);
+    await download(page,'Download selected table ZIP',`${dir}/selection-${layout}.zip`);
+  }
   await page.getByRole('tab',{name:'Pick guides',exact:true}).click();
   assert.deepEqual(await chart(page,c=>c.getOption().dataZoom.map(d=>[d.startValue,d.endValue])),viewport);
   await page.getByRole('tab',{name:'Review & export',exact:true}).click();

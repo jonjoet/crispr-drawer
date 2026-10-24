@@ -58,7 +58,7 @@ connect-crispr-drawer.bat user@crispr-vm 22 8601 8601
 ```
 
 The default rendered host mapping is `127.0.0.1:8501`, so the UI is not reachable directly from
-another machine. Streamlit listens on the container network interface because Docker forwarding
+another machine. NiceGUI listens on the container network interface because Docker forwarding
 requires it; the loopback-only host publication is the effective access boundary. On Windows,
 copy [`connect-crispr-drawer.bat`](../scripts/connect-crispr-drawer.bat) and run:
 
@@ -159,11 +159,10 @@ length. Publication therefore retries a failed staging validation with increasin
 seconds in total) before rejecting the copy. The full validation runs on every attempt, so a copy
 that is genuinely corrupt is still rejected and never becomes selectable.
 
-UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
-to a unique scratch directory, and completed runs publish atomically to the durable volumes.
-Disconnecting the browser can interrupt active work; there is no queue, recovery spool, or resume
-operation, so retry starts a fresh run. A completed result does not depend on session state and
-remains downloadable from the Completed results page after a rerun or later browser session.
+UI operations run synchronously for the operator through I/O threads. Bounded uploads spool on
+scratch and transfer to worker-owned snapshots; completed runs publish atomically. A disconnect
+can leave work running, while a restart never resumes work. Check Completed Results before
+resubmitting. Completed bundles and named selections do not depend on volatile tab state.
 
 ## Storage
 
@@ -299,34 +298,38 @@ deployment-specific biological policy has already been validated.
 
 ## Completed-result guide picker
 
-The separate NiceGUI picker keeps the default Streamlit deployment intact. See
+The optional picker-only launch reads completed results without running search workflows. See
 [guide-picker.md](guide-picker.md) for the one-service Compose override, the simultaneous nonroot
 container recipe, read-only input mounts, shared-save conflicts, draft lifetime, downloads and
 verification. Set `CRISPR_DRAWER_PORT=8502` with `compose.picker.yaml`; its health endpoint is
 `/healthz` and it bypasses staging cleanup.
 
-## Full NiceGUI site (Phase 3)
+## Full NiceGUI site
 
-Streamlit remains the default. The alternate full site uses the same image and one `app` service:
+The full NiceGUI site is the image and plain Compose default, in one `app` service:
 
 ```bash
-# Stop the existing writable interface before sharing its genomes/results with NiceGUI.
-docker compose -f compose.yaml stop app
-docker compose -f compose.yaml -f compose.nicegui.yaml config
-docker compose -f compose.yaml -f compose.nicegui.yaml up --build -d app
+# Keep the existing project, .env, deployment overrides and storage mounts.
+docker compose config
+CRISPR_DRAWER_PORT=8601 docker compose up -d --build
 ```
 
 Use the same project, `.env`, mounts and any deployment override files. Explicit `-f` lists bypass
-automatic override loading; include deployment files before `compose.nicegui.yaml`. The override
+automatic override loading; include every deployment file. The compatible
+`docker compose -f compose.yaml -f compose.nicegui.yaml up -d --build app` invocation remains
+available but is redundant. Rebuild/recreate adopts the new image; merely restarting an old
+container does not. Keep existing volumes: no migration or volume deletion is required. The default
 retains `container-entrypoint` staging cleanup, nonroot execution, a read-only root filesystem,
 dropped capabilities, no-new-privileges, loopback binding and all four writable storage roots.
 Its command is `crispr-drawer-ui --host 0.0.0.0 --port 8501`; health checks use `/healthz`.
-The standalone command defaults to loopback port 8502.
+The CLI command defaults to loopback port 8502; the image command listens on container port 8501.
+`NICEGUI_STORAGE_PATH=/scratch/nicegui-storage` is set in the image and Compose so read-only-root
+standalone launches work without another environment override.
 
 Only one writable interface may serve a genomes/results pair. Startup removes staging children,
 so a second writer could destroy another instance's in-flight publication. Concurrent writable
 previews require distinct scratch, genomes, results, selections and loopback ports. The read-only
-picker may accompany Streamlit. Never remove volumes when switching interfaces.
+picker may accompany the full site with separate scratch. Never remove volumes when switching interfaces.
 
 The full site provides Home, Genomes (upload/accession/inspection), Guide Design, Guide Picker,
 Homarm and mixed Completed Results. New guide runs offer **Open in Guide Picker**, a one-shot

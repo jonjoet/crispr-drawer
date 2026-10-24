@@ -17,6 +17,7 @@ services:
     ports:
       - "${CRISPR_DRAWER_BIND_ADDRESS:-127.0.0.1}:${CRISPR_DRAWER_PORT:-8501}:8501"
     environment:
+      NICEGUI_STORAGE_PATH: /scratch/nicegui-storage
       CRISPR_DRAWER_SCRATCH: /scratch
       CRISPR_DRAWER_GENOMES: /genomes
       CRISPR_DRAWER_RESULTS: /results

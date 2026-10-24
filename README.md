@@ -2,7 +2,7 @@
 
 The CRISPR Drawer is a reproducible, containerized application for bacterial and yeast genome
 onboarding, CHOPCHOP guide design, complete-donor Homarm analysis, and JBrowse-ready result bundles.
-It combines a modern Python library, a thin CLI, and a thin Streamlit UI around a frozen Python 2.7
+It combines a modern Python library, a thin CLI, and a thin NiceGUI UI around a frozen Python 2.7
 CHOPCHOP engine.
 
 The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
@@ -19,15 +19,15 @@ pages, completed-result downloads, browser acceptance, and the production Compos
 The interface overhaul adds manual saved guide selections, reusable long/wide tables,
 and scaffold-based construct assembly through the library and CLI. The full NiceGUI site now
 includes Home, Genomes, Guide Design, Guide Picker, Homarm and Completed Results, with a linked,
-zoomable guide track and table. Streamlit remains the default during Phase 3. The
+zoomable guide track and table. NiceGUI is the image and Compose default. The
 [overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work.
 See [the picker guide](docs/guide-picker.md) for launch, shared saves, drafts and downloads.
 
-To use the full NiceGUI site in the same service, stop the existing writable interface first,
-then use `docker compose -f compose.yaml -f compose.nicegui.yaml up --build -d app`.
+Start the full site with `CRISPR_DRAWER_PORT=8601 docker compose up -d --build`
+(or omit the variable for port 8501). Rebuild/recreate your existing service to upgrade.
 Keep the same project and existing mounts. Both search and picking run in this one container.
 The picker-only `compose.picker.yaml` remains available with read-only genome/result mounts.
-See [operations](docs/operations.md#full-nicegui-site-phase-3) before switching a deployment.
+See [operations](docs/operations.md#full-nicegui-site) before switching a deployment.
 
 ## Safety and scope
 
@@ -46,7 +46,6 @@ See [operations](docs/operations.md#full-nicegui-site-phase-3) before switching 
 
 ```text
 src/crispr_drawer/        modern shared library and CLI
-streamlit_app/            thin Streamlit entrypoint and pages
 vendor/chopchop/          selected files from a pinned upstream revision and provenance metadata
 tests/                    unit and container contract tests
 utils/                    standalone helpers, e.g. sample_gene_fasta.py (random gene
@@ -69,9 +68,12 @@ SHA-256-verified remote `ADD`.
 
 ```bash
 docker build --target test -t crispr-drawer:test .
-docker run --rm crispr-drawer:test
+docker run --rm crispr-drawer:test pytest -q tests/unit tests/integration --ignore=tests/integration/test_web_pages.py --ignore=tests/integration/test_picker_app.py
+docker run --rm crispr-drawer:test pytest -q tests/integration/test_web_pages.py
+docker run --rm crispr-drawer:test pytest -q tests/integration/test_picker_app.py
+docker run --rm crispr-drawer:test pytest -q tests/container
 docker run --rm crispr-drawer:test python2.7 tests/legacy/chopchop_scoring_checks.py
-docker run --rm crispr-drawer:test ruff check src tests streamlit_app
+docker run --rm crispr-drawer:test ruff check src tests
 docker run --rm crispr-drawer:test mypy src
 # From a clean committed tree, run the commit-admission gate:
 ./scripts/verify-m0.sh
@@ -90,7 +92,7 @@ Edit the ignored local `.env` to override any values documented in
 
 The published host port defaults to `127.0.0.1:8501`. Setting
 `CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0` is a deliberate deployment decision for a trusted company
-network; version 1 provides no authentication. Streamlit listens on the container interface so
+network; version 1 provides no authentication. NiceGUI listens on the container interface so
 Docker port forwarding works, while the rendered Compose host mapping is the exposure boundary.
 See [`docs/operations.md`](docs/operations.md) for host-path mounts, the Windows tunnel/browser
 launcher, and direct-network instructions.
@@ -122,6 +124,13 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Compose named volume or deployment host path mounted at `/results` |
 | `CRISPR_DRAWER_SELECTIONS_MOUNT` | `selections` | Compose named volume or deployment host path mounted at `/selections` |
 | `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve modes/timestamps/extended attributes during publication; set `false` for SMB/CIFS compatibility |
+
+The image health endpoint is `/healthz`; NiceGUI storage defaults to
+`/scratch/nicegui-storage`, including standalone image launches with a read-only root.
+`compose.nicegui.yaml` remains a compatible, redundant full-site override. Preserve your
+project name, `.env`, deployment overrides and mounts when upgrading. Explicit `-f` lists
+bypass automatic override discovery; include your deployment files. Restarting an old
+container does not adopt a new image. No volume migration is required.
 
 The unified upload-side CLI is available inside the container:
 

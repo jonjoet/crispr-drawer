@@ -1,4 +1,4 @@
-"""Full NiceGUI site; Streamlit remains the default container command in Phase 3."""
+"""Full NiceGUI site and default container interface."""
 
 from __future__ import annotations
 

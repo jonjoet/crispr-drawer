@@ -1,8 +1,7 @@
 # Pick guides from completed results
 
 The NiceGUI picker opens existing completed guide results and is part of the full NiceGUI site.
-The full site also provides guide submission, Homarm and genome management. Streamlit remains
-the default during Phase 3. All entrypoints use the same image, library and stored results.
+The default full site also provides guide submission, Homarm and genome management. All entrypoints use the same image, library and stored results.
 No search runs when opening the picker. The compatible picker-only entrypoint still opens `/`;
 the full site opens Home at `/` and the picker at `/picker`, preserving the same draft namespace.
 
@@ -22,7 +21,8 @@ The console entrypoint defaults to `127.0.0.1:8502`:
 crispr-drawer-picker
 ```
 
-The image's default command remains Streamlit. To run the picker **instead of** Streamlit in the
+Plain `docker compose up -d --build` starts the full site, with picking at `/picker`.
+To run only the picker in the
 existing Compose service, use the same project and explicit existing mounts, then:
 
 ```bash
@@ -36,8 +36,8 @@ dropped capabilities, no-new-privileges and tmpfs settings. The container listen
 host defaults to loopback 8502. Use existing `.env` mounts; do not start a differently named Compose
 project with new empty volumes when looking for old results.
 
-For **simultaneous** use, leave the Streamlit Compose service unchanged and launch one separately
-named picker container from the same image. Choose four distinct existing absolute host directories
+For **simultaneous** use, leave the full-site Compose service running and launch one separately
+named picker container from the same image, with its own scratch root. Choose four distinct existing absolute host directories
 below; results/genomes are read-only. For named volumes, replace each corresponding `type=bind,src=`
 with `type=volume,src=` and the exact existing volume name. Do not invent new volume names.
 
@@ -227,3 +227,26 @@ above. `site.mjs` reads synthetic `genome.fa`, `targets.fa`, `annotation.gff3` a
 deterministic provider using `/evidence` marker files. These are test-only entrypoints, never
 production features. Give each its own scratch/genomes/results/selections and retained `/evidence`.
 Run the two NiceGUI user-fixture modules separately from ordinary unit and engine integration tests.
+
+
+Phase 4 verification uses `prepare_site.py RUN/inputs` to regenerate deterministic synthetic
+inputs (write `RUN.txt` in that directory first), then runs `site.mjs` on the plain Compose default.
+`verify_site_downloads.py RUN/site RESULTS_ROOT` independently checks source rows/order,
+original/long/wide semantics, output hashes, saved-record provenance, literal scaffold/spacer
+sequences and both full-result ZIP inventories. The harder historical result remains covered by
+`acceptance.mjs`, `zoom.mjs`, `selection.mjs` and `verify_downloads.py`; it is an input fixture,
+not evidence from an earlier run.
+
+`replacement.mjs` runs in fresh contexts before and after a real `up -d --force-recreate` on
+an isolated test project, or on the picker-only compatibility launch. Set `PICKER_URL` to the
+picker route and `RECORD_MANIFEST` to JSON containing records with `selection_id`, `result_id`,
+`guide_ids`, `checksum` (saved JSON SHA-256) and `cap`. It reopens/reloads each record and downloads
+all layouts and constructs. Optional `SITE_URL` and `HOMARM_ID` also check the Homarm result.
+Compare ZIP member bytes before/after and hash durable roots and original records around the
+replacement. Keep four private mounts, different container IDs and startup-cleanup evidence;
+`restart.mjs` instead tests a delayed fixture worker's process restart and cannot replace this gate.
+
+For exact dependency closure, run `tests/container/installed_contract.py OUTPUT --pip-version VERSION`
+inside both fresh images, adding `--dev` for the test target. OUTPUT must have `RUN.txt` first;
+retain its expected/installed inventories and empty mismatch diff. VERSION comes from the pinned
+Python 3 base's pip, not from a newly resolved dependency set. This complements `pip check`.

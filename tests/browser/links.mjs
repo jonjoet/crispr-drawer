@@ -18,6 +18,11 @@ try {
   assert.deepEqual(await state(page),report.saved);
   await checkbox(page,ids[1]);await waitIds(page,ids);
   report.dirty=await state(page);
+  await page.getByRole('link',{name:'Guide Design',exact:true}).click();
+  await page.waitForURL(base+'/guides');
+  await page.getByRole('link',{name:'Guide Picker',exact:true}).click();
+  await page.waitForURL(base+'/picker');await page.locator('.picker-grid').waitFor();
+  assert.deepEqual(await state(page),report.dirty,'sidebar return preserves unsaved picker draft');
   await page.goto(`${base}/picker?result=${first}`);await page.locator('.picker-grid').waitFor();await page.waitForURL(base+'/picker');
   assert.deepEqual(await state(page),report.dirty);
   await page.goto(`${base}/picker?result=${other}`);

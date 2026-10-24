@@ -35,6 +35,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     CRISPR_DRAWER_SCRATCH=/scratch \
     CRISPR_DRAWER_GENOMES=/genomes \
     CRISPR_DRAWER_RESULTS=/results \
+    NICEGUI_STORAGE_PATH=/scratch/nicegui-storage \
     CHOPCHOP_HOME=/opt/chopchop \
     CHOPCHOP_PYTHON=/usr/local/bin/python2.7 \
     MINIMAP2=/usr/local/bin/minimap2 \
@@ -64,7 +65,6 @@ RUN python3 -m pip install -r requirements-runtime.txt
 
 COPY pyproject.toml README.md LICENSE ./
 COPY src/ ./src/
-COPY streamlit_app/ ./streamlit_app/
 COPY scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 COPY --from=chopchop-runtime /usr/local/bin/python2.7 /usr/local/bin/python2.7
 COPY --from=chopchop-runtime /usr/local/lib/libpython2.7.so.1.0 /usr/local/lib/libpython2.7.so.1.0
@@ -85,10 +85,10 @@ USER 10001:10001
 EXPOSE 8501
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/_stcore/health', timeout=3).read()"]
+  CMD ["python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8501/healthz', timeout=3).read()"]
 
 ENTRYPOINT ["container-entrypoint"]
-CMD ["streamlit", "run", "streamlit_app/Home.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true", "--browser.gatherUsageStats=false"]
+CMD ["crispr-drawer-ui", "--host", "0.0.0.0", "--port", "8501"]
 
 FROM python3-runtime AS test
 
