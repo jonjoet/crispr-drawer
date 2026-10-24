@@ -12,7 +12,13 @@ Version 1 upload preparation accepts one DNA FASTA and an optional plain GFF3:
 - Configurable record-count, total-base, and input-byte limits enforce bacterial/yeast scale before
   indexing.
 - Optional GFF3 must declare `##gff-version 3`, contain feature rows with IDs matching the FASTA,
-  and use in-bounds one-based inclusive coordinates. Embedded FASTA is rejected.
+  and use one-based inclusive coordinates. Linear features must stay within the sequence.
+  A whole-sequence landmark with `Is_circular=true` (or an explicitly circular sequence record)
+  permits origin-spanning features: start remains within the sequence, end may exceed its length,
+  and the feature may span at most one circumference. Original GFF3 bytes and feature counts are
+  preserved; the picker draws wrapped annotations on both sides of the origin. This validation
+  does not infer circularity from an oversized endpoint or change the registry's topology metadata.
+  Embedded FASTA is rejected.
 - GenBank (`.gb`, `.gbk`, `.genbank`) is rejected explicitly by suffix, and a leading GenBank
   `LOCUS` signature is rejected even when the input is misnamed. Inputs must be regular non-symlink
   files.

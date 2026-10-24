@@ -11,11 +11,13 @@ requires-python = ">=3.12,<3.13"
 license = {file = "LICENSE"}
 authors = [{name = "CRISPR Drawer contributors"}]
 dependencies = [
-  "streamlit==1.48.0",
+  "nicegui>=3.18,<4",
 ]
 
 [project.scripts]
 crispr-drawer = "crispr_drawer.cli:main"
+crispr-drawer-ui = "crispr_drawer.web_app:main"
+crispr-drawer-picker = "crispr_drawer.picker_app:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -24,11 +26,15 @@ package-dir = {"" = "src"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-crispr_drawer = ["py.typed"]
+crispr_drawer = ["py.typed", "picker_track.js"]
 
 [tool.pytest.ini_options]
 addopts = "--strict-config --strict-markers"
 testpaths = ["tests"]
+pythonpath = ["tests/unit"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["nicegui_main_file: NiceGUI user simulation entrypoint"]
 
 [tool.ruff]
 extend-exclude = ["tests/legacy"]

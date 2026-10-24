@@ -2,11 +2,42 @@
 
 from __future__ import annotations
 
+import io
 import re
+from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 from crispr_drawer.errors import InputValidationError
 from crispr_drawer.models import SequenceRecord
+
+
+@dataclass(frozen=True, slots=True)
+class Annotation:
+    target_id: str
+    start: int
+    end: int
+    feature_type: str
+    strand: str
+    label: str
+
+
+def annotation_intervals(
+    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int, *, data: bytes | None = None
+) -> tuple[Annotation, ...]:
+    """Project validated GFF3 once from inclusive coordinates to half-open boundaries."""
+    validate_gff3(path, sequences, max_bytes, data=data)
+    features = []
+    text = data.decode("utf-8") if data is not None else path.read_text(encoding="utf-8")
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        columns = line.split("\t")
+        attributes = dict(part.split("=", 1) for part in columns[8].split(";") if "=" in part)
+        label = unquote(attributes.get("Name") or attributes.get("ID") or columns[2])
+        features.append(Annotation(columns[0], int(columns[3]) - 1, int(columns[4]),
+                                   columns[2], columns[6], label))
+    return tuple(features)
 
 
 def gff3_sequence_ids(path: Path, max_bytes: int) -> tuple[str, ...]:
@@ -35,14 +66,25 @@ def gff3_sequence_ids(path: Path, max_bytes: int) -> tuple[str, ...]:
     return tuple(sequence_ids)
 
 
-def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int) -> int:
-    _validate_gff3_input(path, max_bytes)
+def validate_gff3(
+    path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: int, *, data: bytes | None = None
+) -> int:
+    if data is None:
+        _validate_gff3_input(path, max_bytes)
+    elif len(data) > max_bytes:
+        raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
 
     lengths = {record.id: record.length for record in sequences}
+    circular = {record.id for record in sequences if record.circular is True}
+    wrapped: list[tuple[int, str]] = []
     saw_version = False
     feature_count = 0
     try:
-        with path.open("r", encoding="utf-8", newline=None) as handle:
+        with (
+            io.StringIO(data.decode("utf-8"), newline=None)
+            if data is not None
+            else path.open("r", encoding="utf-8", newline=None)
+        ) as handle:
             for line_number, raw_line in enumerate(handle, start=1):
                 line = raw_line.rstrip("\r\n")
                 if not line or line.startswith("#"):
@@ -68,10 +110,16 @@ def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: 
                     raise InputValidationError(
                         f"GFF3 line {line_number} has non-integer coordinates"
                     ) from error
-                if start < 1 or end < start or end > lengths[sequence_id]:
+                length = lengths[sequence_id]
+                if start < 1 or start > length or end < start or end - start + 1 > length:
                     raise InputValidationError(
                         f"GFF3 line {line_number} coordinates fall outside {sequence_id}"
                     )
+                # Only whole-sequence landmarks may declare the sequence's topology.
+                if start == 1 and end == length and "Is_circular=true" in columns[8].split(";"):
+                    circular.add(sequence_id)
+                if end > length:
+                    wrapped.append((line_number, sequence_id))
                 feature_count += 1
     except UnicodeDecodeError as error:
         raise InputValidationError("GFF3 input must be UTF-8 text") from error
@@ -79,6 +127,13 @@ def validate_gff3(path: Path, sequences: tuple[SequenceRecord, ...], max_bytes: 
         raise InputValidationError("GFF3 must declare ##gff-version 3")
     if feature_count == 0:
         raise InputValidationError("GFF3 contains no feature rows")
+    # Landmarks need not precede their features in the input.
+    for line_number, sequence_id in wrapped:
+        if sequence_id not in circular:
+            raise InputValidationError(
+                f"GFF3 line {line_number} coordinates fall outside {sequence_id}; "
+                "origin-spanning features require an explicitly circular sequence"
+            )
     return feature_count
 
 

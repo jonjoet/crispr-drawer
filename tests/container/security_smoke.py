@@ -16,7 +16,7 @@ def main() -> int:
         pass
     else:
         raise AssertionError("production root filesystem is writable")
-    for root in (Path("/scratch"), Path("/genomes"), Path("/results")):
+    for root in (Path("/scratch"), Path("/genomes"), Path("/results"), Path("/selections")):
         marker = root / "security-smoke-writable"
         marker.write_text(f"uid={os.geteuid()} gid={os.getegid()}\n", encoding="utf-8")
         assert marker.read_text(encoding="utf-8").startswith("uid=10001")

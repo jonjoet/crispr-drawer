@@ -2,7 +2,7 @@
 
 The CRISPR Drawer is a reproducible, containerized application for bacterial and yeast genome
 onboarding, CHOPCHOP guide design, complete-donor Homarm analysis, and JBrowse-ready result bundles.
-It combines a modern Python library, a thin CLI, and a thin Streamlit UI around a frozen Python 2.7
+It combines a modern Python library, a thin CLI, and a thin NiceGUI UI around a frozen Python 2.7
 CHOPCHOP engine.
 
 The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
@@ -15,6 +15,19 @@ publishes guide runs atomically as checksum-bound, target-local JBrowse-ready di
 deterministic ZIP downloads. Milestone 4 implements complete-donor Homarm with pinned minimap2,
 explicit terminal-hit/pair evidence, and genome-scale bundles. Milestone 5 adds the thin Streamlit
 pages, completed-result downloads, browser acceptance, and the production Compose access model.
+
+The interface overhaul adds manual saved guide selections, reusable long/wide tables,
+and scaffold-based construct assembly through the library and CLI. The full NiceGUI site now
+includes Home, Genomes, Guide Design, Guide Picker, Homarm and Completed Results, with a linked,
+zoomable guide track and table. NiceGUI is the image and Compose default. The
+[overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work.
+See [the picker guide](docs/guide-picker.md) for launch, shared saves, drafts and downloads.
+
+Start the full site with `CRISPR_DRAWER_PORT=8601 docker compose up -d --build`
+(or omit the variable for port 8501). Rebuild/recreate your existing service to upgrade.
+Keep the same project and existing mounts. Both search and picking run in this one container.
+The picker-only `compose.picker.yaml` remains available with read-only genome/result mounts.
+See [operations](docs/operations.md#full-nicegui-site) before switching a deployment.
 
 ## Safety and scope
 
@@ -33,12 +46,13 @@ pages, completed-result downloads, browser acceptance, and the production Compos
 
 ```text
 src/crispr_drawer/        modern shared library and CLI
-streamlit_app/            thin Streamlit entrypoint and pages
 vendor/chopchop/          selected files from a pinned upstream revision and provenance metadata
 tests/                    unit and container contract tests
+utils/                    standalone helpers, e.g. sample_gene_fasta.py (random gene
+                          targets from a genome FASTA + GFF3, for test inputs)
 docs/                     architecture, formats, operations, and provenance
 Dockerfile                reproducible non-root application/test image
-compose.yaml              one application service and three storage volumes
+compose.yaml              one application service and four storage volumes
 ```
 
 ## Docker development
@@ -54,9 +68,12 @@ SHA-256-verified remote `ADD`.
 
 ```bash
 docker build --target test -t crispr-drawer:test .
-docker run --rm crispr-drawer:test
+docker run --rm crispr-drawer:test pytest -q tests/unit tests/integration --ignore=tests/integration/test_web_pages.py --ignore=tests/integration/test_picker_app.py
+docker run --rm crispr-drawer:test pytest -q tests/integration/test_web_pages.py
+docker run --rm crispr-drawer:test pytest -q tests/integration/test_picker_app.py
+docker run --rm crispr-drawer:test pytest -q tests/container
 docker run --rm crispr-drawer:test python2.7 tests/legacy/chopchop_scoring_checks.py
-docker run --rm crispr-drawer:test ruff check src tests streamlit_app
+docker run --rm crispr-drawer:test ruff check src tests
 docker run --rm crispr-drawer:test mypy src
 # From a clean committed tree, run the commit-admission gate:
 ./scripts/verify-m0.sh
@@ -75,7 +92,7 @@ Edit the ignored local `.env` to override any values documented in
 
 The published host port defaults to `127.0.0.1:8501`. Setting
 `CRISPR_DRAWER_BIND_ADDRESS=0.0.0.0` is a deliberate deployment decision for a trusted company
-network; version 1 provides no authentication. Streamlit listens on the container interface so
+network; version 1 provides no authentication. NiceGUI listens on the container interface so
 Docker port forwarding works, while the rendered Compose host mapping is the exposure boundary.
 See [`docs/operations.md`](docs/operations.md) for host-path mounts, the Windows tunnel/browser
 launcher, and direct-network instructions.
@@ -87,6 +104,7 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_SCRATCH` | `/scratch` | Disposable uploads and working data |
 | `CRISPR_DRAWER_GENOMES` | `/genomes` | Durable immutable genome registry |
 | `CRISPR_DRAWER_RESULTS` | `/results` | Durable completed result bundles |
+| `CRISPR_DRAWER_SELECTIONS` | `/selections` | Durable mutable guide selections, resolved only for selection operations when omitted |
 | `CRISPR_DRAWER_MAX_GENOME_RECORDS` | `10000` | Maximum uploaded FASTA records |
 | `CRISPR_DRAWER_MAX_GENOME_BASES` | `50000000` | Maximum total uploaded genome bases |
 | `CRISPR_DRAWER_MAX_INPUT_BYTES` | `100000000` | Maximum bytes per uploaded file or fetched package/selected member |
@@ -104,7 +122,15 @@ launcher, and direct-network instructions.
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Compose named volume or deployment host path mounted at `/scratch` |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Compose named volume or deployment host path mounted at `/genomes` |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Compose named volume or deployment host path mounted at `/results` |
+| `CRISPR_DRAWER_SELECTIONS_MOUNT` | `selections` | Compose named volume or deployment host path mounted at `/selections` |
 | `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve modes/timestamps/extended attributes during publication; set `false` for SMB/CIFS compatibility |
+
+The image health endpoint is `/healthz`; NiceGUI storage defaults to
+`/scratch/nicegui-storage`, including standalone image launches with a read-only root.
+`compose.nicegui.yaml` remains a compatible, redundant full-site override. Preserve your
+project name, `.env`, deployment overrides and mounts when upgrading. Explicit `-f` lists
+bypass automatic override discovery; include your deployment files. Restarting an old
+container does not adopt a new image. No volume migration is required.
 
 The unified upload-side CLI is available inside the container:
 
@@ -120,7 +146,24 @@ crispr-drawer guides design --targets /scratch/target.fa --annotation /scratch/t
   --genome-id example --enzyme cpf1
 crispr-drawer homarm check --donors /scratch/donors.fa --genome-id example \
   --output-name example-homarm
+crispr-drawer guides selection save --result-id example-guides --name "Manual picks" \
+  --max-guides-per-target 2 --guide-id target-a/1 --guide-id target-a/4
+# Use the returned selection_id below; output directories must be new.
+crispr-drawer guides selection inspect SELECTION_ID
+crispr-drawer guides selection export SELECTION_ID --layout long --output-dir /scratch/picks-long
+crispr-drawer guides assemble --selection-id SELECTION_ID \
+  --scaffold cassette=/scratch/scaffold.fasta --output-dir /scratch/constructs
+crispr-drawer guides assemble --selection-table /scratch/picks-long/selected-guides.tsv \
+  --scaffold alternative=/scratch/alternative.fasta --leading-slot alternative \
+  --output-dir /scratch/reassembled
 ```
+
+The common guide count is a cap on each target independently. Partial and empty selections can
+be saved and table-exported; constructs require exactly that count for every selected target and
+every scaffold's effective slots. N FASTA fragments give N−1 internal slots, with independent
+`--leading-slot NAME` and `--trailing-slot NAME` additions. Sequences inserted into constructs are
+profile-derived spacers with PAM excluded. [Guide selections](docs/guide-selections.md) documents
+the JSON/table formats, source claims on imports, library API, and runnable small examples.
 
 `genome fetch` accepts one exact versioned `GCF_` or `GCA_` assembly accession. It retains the NCBI
 data report, catalog, package checksums, original FASTA/GFF3, download logs, and package checksum

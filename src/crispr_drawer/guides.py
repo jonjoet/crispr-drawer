@@ -526,13 +526,15 @@ class GuideDesigner:
                 raise ToolExecutionError(f"Bowtie artifact checksum changed: {artifact.path}")
 
 
-def read_target_fasta(path: Path, limits: GuideLimits) -> tuple[TargetRecord, ...]:
+def read_target_fasta(
+    path: Path, limits: GuideLimits, *, data: bytes | None = None
+) -> tuple[TargetRecord, ...]:
     limits.validate()
     if path.suffix.lower() in {".gb", ".gbk", ".genbank"}:
         raise InputValidationError("GenBank input is unsupported; supply target FASTA")
-    if path.is_symlink() or not path.is_file():
+    if data is None and (path.is_symlink() or not path.is_file()):
         raise InputValidationError(f"target FASTA is not a regular file: {path}")
-    if path.stat().st_size > limits.max_input_bytes:
+    if (len(data) if data is not None else path.stat().st_size) > limits.max_input_bytes:
         raise InputValidationError(
             f"target FASTA exceeds configured maximum of {limits.max_input_bytes} bytes"
         )
@@ -569,7 +571,11 @@ def read_target_fasta(path: Path, limits: GuideLimits) -> tuple[TargetRecord, ..
         records.append(TargetRecord(current_id, current_description, sequence))
 
     try:
-        with path.open("r", encoding="utf-8", newline=None) as handle:
+        with (
+            io.StringIO(data.decode("utf-8"), newline=None)
+            if data is not None
+            else path.open("r", encoding="utf-8", newline=None)
+        ) as handle:
             for line_number, raw_line in enumerate(handle, start=1):
                 line = raw_line.strip()
                 if not line:

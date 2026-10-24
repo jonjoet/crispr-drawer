@@ -3,7 +3,7 @@
 ## Production Compose and browser access
 
 The production configuration is one non-root service with a read-only root filesystem, all Linux
-capabilities dropped, no Docker socket, and three distinct writable mounts. Render the exact
+capabilities dropped, no Docker socket, and four distinct writable mounts. Render the exact
 configuration before starting it:
 
 ```bash
@@ -23,9 +23,11 @@ explicit host path without editing `compose.yaml`, for example in `.env`:
 CRISPR_DRAWER_SCRATCH_MOUNT=/fast/crispr-drawer/scratch
 CRISPR_DRAWER_GENOMES_MOUNT=/durable/crispr-drawer/genomes
 CRISPR_DRAWER_RESULTS_MOUNT=/durable/crispr-drawer/results
+CRISPR_DRAWER_SELECTIONS_MOUNT=/durable/crispr-drawer/selections
 ```
 
-The three resolved paths must be distinct. Scratch is disposable; genomes and results are durable
+The four resolved paths must be distinct and nonoverlapping. Scratch is disposable; genomes,
+results, and selections are durable
 and require backups. Ensure UID/GID `10001:10001` can write the selected paths before starting the
 service. Deployment-specific paths and published ports belong in the environment, never as local
 edits to the governed Compose file.
@@ -56,7 +58,7 @@ connect-crispr-drawer.bat user@crispr-vm 22 8601 8601
 ```
 
 The default rendered host mapping is `127.0.0.1:8501`, so the UI is not reachable directly from
-another machine. Streamlit listens on the container network interface because Docker forwarding
+another machine. NiceGUI listens on the container network interface because Docker forwarding
 requires it; the loopback-only host publication is the effective access boundary. On Windows,
 copy [`connect-crispr-drawer.bat`](../scripts/connect-crispr-drawer.bat) and run:
 
@@ -93,6 +95,7 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Named volume or host path mounted at `/scratch` for disposable work |
 | `CRISPR_DRAWER_GENOMES_MOUNT` | `genomes` | Named volume or host path mounted at `/genomes` for the durable genome registry |
 | `CRISPR_DRAWER_RESULTS_MOUNT` | `results` | Named volume or host path mounted at `/results` for durable completed runs |
+| `CRISPR_DRAWER_SELECTIONS_MOUNT` | `selections` | Named volume or host path mounted at `/selections` for mutable named guide selections |
 | `CRISPR_DRAWER_PRESERVE_PUBLICATION_METADATA` | `true` | Preserve file metadata during durable publication; set `false` for SMB/CIFS mounts that reject those operations |
 | `CRISPR_DRAWER_VCS_REF` | `unknown` | Revision recorded in the image metadata during a Compose build |
 
@@ -124,7 +127,8 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 | `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Timeout for one complete multi-FASTA minimap2 alignment |
 
 The container-internal paths `CRISPR_DRAWER_SCRATCH=/scratch`,
-`CRISPR_DRAWER_GENOMES=/genomes`, and `CRISPR_DRAWER_RESULTS=/results` are fixed by the supported
+`CRISPR_DRAWER_GENOMES=/genomes`, `CRISPR_DRAWER_RESULTS=/results`, and
+`CRISPR_DRAWER_SELECTIONS=/selections` are fixed by the supported
 Compose wiring. Change their host storage locations with the corresponding `*_MOUNT` variables,
 not by changing the container paths. Internal executable paths and test-only switches are image
 development controls rather than supported production configuration.
@@ -155,19 +159,34 @@ length. Publication therefore retries a failed staging validation with increasin
 seconds in total) before rejecting the copy. The full validation runs on every attempt, so a copy
 that is genuinely corrupt is still rejected and never becomes selectable.
 
-UI operations are synchronous in the submitting Streamlit session. Upload bytes are first copied
-to a unique scratch directory, and completed runs publish atomically to the durable volumes.
-Disconnecting the browser can interrupt active work; there is no queue, recovery spool, or resume
-operation, so retry starts a fresh run. A completed result does not depend on session state and
-remains downloadable from the Completed results page after a rerun or later browser session.
+UI operations run synchronously for the operator through I/O threads. Bounded uploads spool on
+scratch and transfer to worker-owned snapshots; completed runs publish atomically. A disconnect
+can leave work running, while a restart never resumes work. Check Completed Results before
+resubmitting. Completed bundles and named selections do not depend on volatile tab state.
 
 ## Storage
 
-Back up the durable genome and result volumes. Scratch is intentionally disposable. Published
+Back up the durable genome, result, and selection volumes. Scratch is intentionally disposable. Published
 genome directories are immutable. Full checksum validation at `inspect` and point of use rejects a
 modified tree. The cheap `list` path checks manifest shape, inventory, and byte counts but does not
 rehash every artifact, so an equal-size mutation can remain listed while still being unusable. The
 CLI prints skipped-entry diagnostics to stderr; operators should investigate every such warning.
+
+Selections are shared mutable JSON records and require their source result bundles to reopen.
+Stop selection writers (normally stop the application) while taking a consistent backup. Back up
+the entire `/selections` root alongside results, including its persistent `.selections.lock`; do not
+unlink or replace that lock during live use. Selection storage requires atomic same-directory
+rename and working filesystem `flock` across every process using it. For a network filesystem,
+verify those semantics on the deployment mount before allowing concurrent edits; the metadata-copy
+compatibility flag does not change selection locking. UID/GID `10001:10001` needs read, create,
+write, and rename permission there. Restoring a selection without its matching source metadata
+checksum is rejected. Self-contained exported long/wide tables can instead be assembled without
+the source bundle, with provenance explicitly recording unverified source claims.
+
+The new CLI workflows are described in [guide selections](guide-selections.md). They do not run
+CHOPCHOP. Use a new output directory outside `/genomes` and `/results` for every export. A selection
+has one positive guide count applied separately to each target; partial picks can be saved and
+table-exported, while every selected target must reach that count for construct assembly.
 
 ## Staging cleanup
 
@@ -276,3 +295,63 @@ Representative donor data is not transferred into development. Use
 genome/guide smoke, Homarm biological expectations, checksums and provenance, restart persistence,
 resource observations, and every deviation. Local synthetic tests do not claim that this
 deployment-specific biological policy has already been validated.
+
+## Completed-result guide picker
+
+The optional picker-only launch reads completed results without running search workflows. See
+[guide-picker.md](guide-picker.md) for the one-service Compose override, the simultaneous nonroot
+container recipe, read-only input mounts, shared-save conflicts, draft lifetime, downloads and
+verification. Set `CRISPR_DRAWER_PORT=8502` with `compose.picker.yaml`; its health endpoint is
+`/healthz` and it bypasses staging cleanup.
+
+## Full NiceGUI site
+
+The full NiceGUI site is the image and plain Compose default, in one `app` service:
+
+```bash
+# Keep the existing project, .env, deployment overrides and storage mounts.
+docker compose config
+CRISPR_DRAWER_PORT=8601 docker compose up -d --build
+```
+
+Use the same project, `.env`, mounts and any deployment override files. Explicit `-f` lists bypass
+automatic override loading; include every deployment file. The compatible
+`docker compose -f compose.yaml -f compose.nicegui.yaml up -d --build app` invocation remains
+available but is redundant. Rebuild/recreate adopts the new image; merely restarting an old
+container does not. Keep existing volumes: no migration or volume deletion is required. The default
+retains `container-entrypoint` staging cleanup, nonroot execution, a read-only root filesystem,
+dropped capabilities, no-new-privileges, loopback binding and all four writable storage roots.
+Its command is `crispr-drawer-ui --host 0.0.0.0 --port 8501`; health checks use `/healthz`.
+The CLI command defaults to loopback port 8502; the image command listens on container port 8501.
+`NICEGUI_STORAGE_PATH=/scratch/nicegui-storage` is set in the image and Compose so read-only-root
+standalone launches work without another environment override.
+
+Only one writable interface may serve a genomes/results pair. Startup removes staging children,
+so a second writer could destroy another instance's in-flight publication. Concurrent writable
+previews require distinct scratch, genomes, results, selections and loopback ports. The read-only
+picker may accompany the full site with separate scratch. Never remove volumes when switching interfaces.
+
+The full site provides Home, Genomes (upload/accession/inspection), Guide Design, Guide Picker,
+Homarm and mixed Completed Results. New guide runs offer **Open in Guide Picker**, a one-shot
+result-ID link that retains an existing same-result draft and confirms replacement of dirty work.
+Completed Results reads metadata only, isolates invalid entries, and opens guide results through
+the same picker path. **Validate and download ZIP** explicitly audits only the chosen bundle before
+using NiceGUI's built-in file download. Normal picking retains the minimal consumed-file checks.
+
+Long operations run synchronously in I/O threads. Reload excludes duplicate submission in the
+owning framework tab while its worker remains active. Reconnection after page release reloads the
+page to restore that state, without resubmitting work. Copied tabs receive no upload handles or
+ownership of that operation. Disconnect does not cancel a running thread: work may finish while
+the server lives. Restart loses volatile drafts/operations and does not resume work; inspect durable
+Completed Results before resubmitting. Scalar form choices survive page changes within the running
+server; uploads must be repeated after leaving/reloading. Expected errors restore controls visibly.
+
+Widgets and counted streaming snapshots enforce the workflow environment byte limits. An upload
+receive guard also counts actual HTTP body bytes before multipart parsing, allowing at most 64 KiB
+multipart overhead beyond that widget's file limit, including requests without Content-Length.
+NiceGUI's Python process sets `tempfile.tempdir` to `/scratch/nicegui-upload-spool`; it does not set
+`TMPDIR`, so engine subprocess temporary-file environments are unchanged. A process lock prevents
+two live NiceGUI processes from sharing this spool. Startup removes only its orphan spool files.
+Reserve scratch capacity for parser spool, framework copy and snapshot concurrently (about three
+times a permitted file's size, plus workflow scratch); the spool directory is not a disk quota.
+NiceGUI storage lives separately at `/scratch/nicegui-storage`. Keep the 64 MiB `/tmp` tmpfs.
