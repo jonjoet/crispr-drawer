@@ -1,6 +1,6 @@
 # Interface overhaul: approach and decisions
 
-Date: 2026-10-19; updated 2026-10-23
+Date: 2026-10-19; updated 2026-10-24
 
 Branch: `interface-overhaul`, from `main` at `e74c1e302b571b6a6e507c27a894e26ffe192fc7`
 
@@ -24,7 +24,10 @@ at `96f641e`. The coordinator's fresh visual, navigation/state and single-contai
 check passed on that final application snapshot. Exact evidence and its commit-specific limits
 are recorded in the [Phase 3 plan's closure](PHASE-3-PLAN.md#implementation-closure-and-verification-scope).
 The full NiceGUI site runs search and picking in one container; Streamlit remains available and
-default until its planned Phase 4 retirement. Start the next session with that closure record.
+default until its planned Phase 4 retirement. Start the next session with the
+[Phase 4 handoff](HANDOFF-2026-10-24-phase4.md), which includes the subsequent circular-GFF
+correction and merged SMB publication retry. On 2026-10-24 the user said the new design is
+"much better" and confirmed the SMB fix works in their deployment.
 The earlier [Phase 3 handoff](HANDOFF-2026-10-23-phase3.md) remains historical planning context.
 This brief is the governing summary for the overhaul, including the user decisions recorded in
 handoff sections 3a–3c and the subsequent rulings below. It is not an implementation plan.
