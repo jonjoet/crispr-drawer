@@ -237,17 +237,27 @@ def track_options(
     data, labels = guide_tracks(guides)
     annotation_data = []
     features = tuple(a for a in annotations if a.target_id == target.target_id)
-    lanes = pack_lanes((str(i), a.start, a.end) for i, a in enumerate(features))
+    length = len(target.sequence)
+    # Reserve a full lane for a wrapped feature so neither fragment overlaps a neighbour.
+    lanes = pack_lanes(
+        (str(i), 0 if a.end > length else a.start, min(a.end, length))
+        for i, a in enumerate(features)
+    )
     offset = len(labels)
     labels.extend(f"Annotation {i + 1}" for i in range(max(lanes.values(), default=-1) + 1))
     for i, feature in enumerate(features):
-        annotation_data.append(
-            {
-                "value": [feature.start, feature.end, lanes[str(i)] + offset],
-                "label": f"{feature.label} ({feature.feature_type}, "
-                f"{feature.strand}) [{feature.start}, {feature.end})",
-            }
-        )
+        intervals = [(feature.start, min(feature.end, length))]
+        if feature.end > length:
+            intervals.append((0, feature.end - length))
+        for start, end in intervals:
+            annotation_data.append(
+                {
+                    "value": [start, end, lanes[str(i)] + offset],
+                    "label": f"{feature.label} ({feature.feature_type}, "
+                    f"{feature.strand}) [{feature.start}, {feature.end})"
+                    + (" (crosses origin)" if feature.end > length else ""),
+                }
+            )
     return {
         "animation": False,
         "grid": {"left": 90, "right": 30, "top": 25, "bottom": 85},

@@ -14,7 +14,7 @@ from crispr_drawer.errors import CrisprDrawerError
 from crispr_drawer.files import artifact_record
 from crispr_drawer.guide_results import load_guide_result
 from crispr_drawer.homarm import HOMARM_RUN_SCHEMA
-from crispr_drawer.picker import PickerController
+from crispr_drawer.picker import PickerController, track_options
 from crispr_drawer.picker_io import read_annotations, saved_table, table_download
 from crispr_drawer.selections import SelectionStore
 
@@ -33,6 +33,36 @@ def add_annotation(bundle):
 
 async def immediate(function, *args, **kwargs):
     return function(*args, **kwargs)
+
+
+def test_circular_annotation_load_preserves_count_and_renders_both_ends(tmp_path):
+    _, bundle = make_bundle(tmp_path)
+    target = load_guide_result(bundle).targets[0]
+    length = len(target.sequence)
+    path = bundle / "annotation.gff3"
+    path.write_text(
+        "##gff-version 3\n"
+        f"alpha\tx\tregion\t1\t{length}\t.\t+\t.\tIs_circular=true\n"
+        f"alpha\tx\tgene\t{length - 9}\t{length + 18}\t.\t-\t.\tName=wrapped\n"
+        "alpha\tx\tgene\t1\t8\t.\t+\t.\tName=near-origin\n"
+    )
+    record = artifact_record(bundle, path.name, "annotation_gff3")
+    metadata = json.loads((bundle / "run_metadata.json").read_bytes())
+    metadata["artifacts"].append(record.to_json())
+    metadata["annotation"] = {
+        "path": path.name, "sha256": record.sha256, "feature_count": 3, "source_name": path.name
+    }
+    reseal(bundle, metadata)
+    result = load_guide_result(bundle)
+    assert len(result.annotations) == 3
+    assert (result.annotations[1].start, result.annotations[1].end) == (length - 10, length + 18)
+    options = track_options(result, result.targets[0], result.annotations)
+    rendered = next(s["data"] for s in options["series"] if s["id"] == "annotations")
+    wrapped = [item for item in rendered if item["label"].startswith("wrapped")]
+    neighbour = next(item for item in rendered if item["label"].startswith("near-origin"))
+    assert [item["value"][:2] for item in wrapped] == [[length - 10, length], [0, 18]]
+    assert wrapped[0]["value"][2] == wrapped[1]["value"][2] != neighbour["value"][2]
+    assert all("crosses origin" in item["label"] for item in wrapped)
 
 
 def test_metadata_listing_isolates_bad_entries(tmp_path):

@@ -75,6 +75,8 @@ def validate_gff3(
         raise InputValidationError(f"GFF3 exceeds configured maximum of {max_bytes} bytes")
 
     lengths = {record.id: record.length for record in sequences}
+    circular = {record.id for record in sequences if record.circular is True}
+    wrapped: list[tuple[int, str]] = []
     saw_version = False
     feature_count = 0
     try:
@@ -108,10 +110,16 @@ def validate_gff3(
                     raise InputValidationError(
                         f"GFF3 line {line_number} has non-integer coordinates"
                     ) from error
-                if start < 1 or end < start or end > lengths[sequence_id]:
+                length = lengths[sequence_id]
+                if start < 1 or start > length or end < start or end - start + 1 > length:
                     raise InputValidationError(
                         f"GFF3 line {line_number} coordinates fall outside {sequence_id}"
                     )
+                # Only whole-sequence landmarks may declare the sequence's topology.
+                if start == 1 and end == length and "Is_circular=true" in columns[8].split(";"):
+                    circular.add(sequence_id)
+                if end > length:
+                    wrapped.append((line_number, sequence_id))
                 feature_count += 1
     except UnicodeDecodeError as error:
         raise InputValidationError("GFF3 input must be UTF-8 text") from error
@@ -119,6 +127,13 @@ def validate_gff3(
         raise InputValidationError("GFF3 must declare ##gff-version 3")
     if feature_count == 0:
         raise InputValidationError("GFF3 contains no feature rows")
+    # Landmarks need not precede their features in the input.
+    for line_number, sequence_id in wrapped:
+        if sequence_id not in circular:
+            raise InputValidationError(
+                f"GFF3 line {line_number} coordinates fall outside {sequence_id}; "
+                "origin-spanning features require an explicitly circular sequence"
+            )
     return feature_count
 
 

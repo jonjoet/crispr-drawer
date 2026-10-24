@@ -170,6 +170,21 @@ def test_accession_and_upload_converge_on_normalization_and_preparation(tmp_path
     assert list(accession_registry.storage.scratch.iterdir()) == []
 
 
+def test_upload_accepts_circular_gff_and_preserves_original_bytes(tmp_path: Path) -> None:
+    registry = _registry(tmp_path)
+    gff = tmp_path / "circular.gff3"
+    content = (
+        b"##gff-version 3\nchr1\tt\tregion\t1\t8\t.\t+\t.\tIs_circular=true\n"
+        b"chr1\tt\tpseudogene\t7\t10\t.\t+\t.\tID=wrapped\n"
+    )
+    gff.write_bytes(content)
+    published = registry.add_upload(
+        "circular", "Circular", _fasta(tmp_path), gff, "2026-10-24T00:00:00Z"
+    )
+    assert registry.inspect("circular").state == "ready"
+    assert (published / "inputs/source.gff3").read_bytes() == content
+
+
 def test_accession_failure_never_publishes_or_leaves_scratch(tmp_path: Path) -> None:
     registry = _fetch_registry(tmp_path, FailingAccessionFetcher())
 
