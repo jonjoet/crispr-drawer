@@ -116,6 +116,11 @@ async def test_guide_profile_reset_names_publication_and_one_shot_link(user, ser
         user, "Target FASTA", "second.fa", b">one\n" + sequence + b"\n>two\n" + sequence + b"\n"
     )
     assert next(iter(user.find("Output name").elements)).value == "custom-output"
+    for enzyme, length, pam in (("cas9", 20, "NGG"), ("cpf1", 21, "TTTM")):
+        set_value(user, "Enzyme", enzyme)
+        assert next(iter(user.find("Guide length").elements)).value == length
+        assert next(iter(user.find("PAM").elements)).value == pam
+        assert next(iter(user.find("Output name").elements)).value == "custom-output"
     user.find(content="Design guides", kind=ui.button).click()
     await user.should_see("Completed custom-output", retries=30)
     assert len(runner.calls) == 2
