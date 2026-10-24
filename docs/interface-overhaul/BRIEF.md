@@ -4,7 +4,16 @@ Date: 2026-10-19; updated 2026-10-24
 
 Branch: `interface-overhaul`, from `main` at `e74c1e302b571b6a6e507c27a894e26ffe192fc7`
 
-Status: Phases 0–3 complete. The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
+Status: Phases 0–4 complete. NiceGUI is now the image and plain Compose default; Streamlit
+is retired. Astra high planned Phase 4, Opus 5.5 high approved the corrected plan, Sol 6.1
+xhigh fast implemented it, and the same Opus reviewer returned **Ship** at `15aaec7`.
+The coordinator independently cleared the code, default deployment and browser intent checks.
+The [Phase 4 closure](PHASE-4-PLAN.md#implementation-closure-and-verification-scope) records
+exact source identities, evidence and limits. Existing full-site and picker-only overrides remain
+compatible. Run `CRISPR_DRAWER_PORT=8601 docker compose up -d --build` using the existing
+project, deployment settings and mounts. No merge or deployment is implied.
+
+The [Phase 1 plan](PHASE-1-PLAN.md) records implementation,
 verification, and independent review closure. Sol implemented C1–C6; Astra reviewed the code and
 closed both findings after fixes. Opus review was blocked by a provider safeguard.
 The [Phase 2 plan](PHASE-2-PLAN.md) records the completed picker, real-browser acceptance,
@@ -23,9 +32,9 @@ Both reviewers cleared the corrected implementation at `90fe378` and the compact
 at `96f641e`. The coordinator's fresh visual, navigation/state and single-container deployment
 check passed on that final application snapshot. Exact evidence and its commit-specific limits
 are recorded in the [Phase 3 plan's closure](PHASE-3-PLAN.md#implementation-closure-and-verification-scope).
-The full NiceGUI site runs search and picking in one container; Streamlit remains available and
-default until its planned Phase 4 retirement. Start the next session with the
-[Phase 4 handoff](HANDOFF-2026-10-24-phase4.md), which includes the subsequent circular-GFF
+At Phase 3 closure, the full NiceGUI site ran search and picking in one container while Streamlit
+remained the default. The historical [Phase 4 handoff](HANDOFF-2026-10-24-phase4.md)
+records that transition and the subsequent circular-GFF
 correction and merged SMB publication retry. On 2026-10-24 the user said the new design is
 "much better" and confirmed the SMB fix works in their deployment.
 The earlier [Phase 3 handoff](HANDOFF-2026-10-23-phase3.md) remains historical planning context.
@@ -90,7 +99,7 @@ Recorded so they are not reopened without new evidence:
 ## What does not change
 
 - The modern `crispr_drawer` library remains the source of truth. NiceGUI pages are thin adapters,
-  like the CLI and the current Streamlit pages: no domain logic in UI code.
+  like the CLI and the former Streamlit pages: no domain logic in UI code.
 - The frozen Python 2.7 CHOPCHOP subprocess runtime, vendored engine, profiles, and scoring semantics.
 - The three storage roots (scratch, genomes, results), immutable atomic publication, and the existing
   guide and Homarm result-bundle contracts (`docs/guide-results.md`, `docs/homarm-results.md`).
@@ -204,8 +213,9 @@ These are known framework pitfalls; follow them from the first page:
    > the selected guides. Include near-identical guides offset by one base, using zoom and the
    > linked table to distinguish them, and verify the agreed guide-count behavior.
 3. **Port the remaining workflows:** guide search submission, Homarm, and genome management.
-4. **Retire Streamlit** once the NiceGUI interface reaches parity. Update `README.md`,
-   `PROJECT_BRIEF.md`, `docs/architecture.md`, and the browser tests in the same change.
+4. **Retire Streamlit — complete.** NiceGUI is the default. `README.md`, `PROJECT_BRIEF.md`,
+   `docs/architecture.md`, operations guidance and browser/container tests were updated together.
+   See the [Phase 4 plan and closure](PHASE-4-PLAN.md).
 
 Each phase gets its own implementation plan and review before implementation starts.
 

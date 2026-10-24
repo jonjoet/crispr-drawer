@@ -4,7 +4,7 @@ Date: 2026-10-24. Author model: gpt-6-astra, high.
 
 Base examined: `86a95449e827faec5bc7a8e1be3455e33b71039f`, clean
 `interface-overhaul`. The original interface-overhaul pull request was open at the time.
-Status: **approved for implementation; implementation review pending**.
+Status: **complete; independent implementation review and coordinator clearance passed**.
 
 Approved text SHA-256 (before this status annotation):
 `62637c7690758c871aa63c093ffc97eb03e8e2c8ce13a8ba932d3438a61f8097`.
@@ -12,7 +12,8 @@ Independent reviewer: Opus 5.5 (`claude-opus-5-5`), high, Paseo agent
 `c67aad3e-8d5d-4a86-814f-bb7e4695512b`. Both blocking plan findings were closed in
 `/home/qbk/qbk-code/tmp/p4-20261024/reviews/plan-closure/OPUS-PLAN-CLOSURE.md`;
 original review: `/home/qbk/qbk-code/tmp/p4-20261024/reviews/plan/OPUS-PLAN-REVIEW.md`.
-Coordinator authorized implementation on 2026-10-24. This does not close implementation review.
+Coordinator authorized implementation on 2026-10-24. Implementation closure is recorded below;
+the following planning sections preserve the approved acceptance requirements.
 
 The [brief](BRIEF.md), [Phase 4 handoff](HANDOFF-2026-10-24-phase4.md), and
 [Phase 3 closure](PHASE-3-PLAN.md#implementation-closure-and-verification-scope) govern.
@@ -373,3 +374,92 @@ browser scripts/results/screenshots/download verification, pre/post replacement 
 review records. Record which tests were skipped and why; do not sum historical phase counts or
 claim an old run verifies the new default. Append actual closure here and update the governing
 brief after review. This planning pass ran no application acceptance tests and made no code change.
+
+## Implementation closure and verification scope
+
+Completed 2026-10-24. Sol 6.1 xhigh fast implemented Phase 4; original plan reviewer Opus 5.5
+high (`c67aad3e-8d5d-4a86-814f-bb7e4695512b`) independently reviewed the full diff from
+`86a95449e827faec5bc7a8e1be3455e33b71039f` to clean implementation
+**`15aaec76ebfb64f9ba01cf724394f6cff98c0187`** and returned **Ship**, with no blocking
+findings. No provider safeguard occurred or fallback reviewer was used. The Astra high
+coordinator then reviewed the code against this plan and cleared a fresh packaged-image,
+Compose contract and browser intent check at the same SHA. Subsequent closure changes affect
+only this document and the governing brief.
+
+The image and plain Compose now launch the existing unified NiceGUI site, with `/healthz`
+and scratch-backed framework storage. Streamlit and 22 orphan dependency pins were removed;
+retained versions, engine/vendor bytes, domain logic, UI design, four-root security policy,
+circular-GFF and SMB retry behavior remain unchanged. Both compatibility overrides remain.
+Documentation explains rebuilding the existing deployment without moving its data.
+
+The missing NiceGUI page assertions passed before old Streamlit fixtures were deleted.
+Fresh verification totals **273 passed, one opt-in live-NCBI skip**: 244 ordinary tests,
+10 page tests, 11 picker tests, and 8 container tests. Ruff, strict mypy, pip consistency,
+all three CLI entrypoints and exact installed package name/version equality passed. Opus
+independently repeated exact-package and packaged-source checks. Runtime/test inventories
+contain 58/66 distributions, with only the documented pip/application exceptions.
+
+Fresh images were built at `4e9626272260fae2665ea815a5e9b6088eadb6d9`. The later commits
+change only `site.mjs`, `zoom.mjs` and `test_web_pages.py`; all production build inputs remain
+byte-identical, and each changed recipe matches its passing run. The source-equivalence
+manifest records this explicitly. Tested runtime image:
+`sha256:8b87ae910c33183c535d9475ba6b45effd3fc8cd996d535c96464f557597dc67`.
+
+Plain Compose, standalone default-image launch and both compatibility modes passed. Real-engine
+browser workflows covered genome readiness, guide search, linked picking, save/reload, all table
+layouts, independently checked construct sequences/provenance, Homarm and mixed results. The
+historical result's geometry/zoom/selection checks and upload/replacement/lifecycle/restart
+recipes passed. Actual production-container replacement changed container IDs while retaining
+618 durable-file hashes and identical ZIP member bytes for old/new saved exports and Homarm.
+Seeded orphan staging, spool and expired upload files were removed. Picker-only mode preserved
+601 input files and hidden staging markers, confirming its cleanup bypass.
+
+The coordinator separately opened the historical ten-target result and old/new saved records
+in a fresh default-image container using copied post-replacement fixtures. Six sidebar routes,
+record identity/reload/export, no horizontal overflow and desktop track visibility passed.
+Its two exported tables match the replacement evidence byte-for-byte by ZIP member; all 622
+copied non-staging files (including retained test markers/lock files) stayed unchanged.
+Browser console was empty. All test previews are stopped; the original `crispr-drawer:local`
+tag is restored to `sha256:63e53c2f0431bd29bade55f38160d9c518f0ddd7e75f15caabd31190ef83b77e`.
+
+Evidence limits and plan interpretation:
+
+- Each enzyme supports only one valid scorer, so the plan's valid nondefault-scorer requirement
+  was infeasible. The page test preserves the former Streamlit metadata assertion; it does not
+  alone distinguish propagation from the default. The coordinator additionally selected
+  Cas9 with KIM_2018 in the real form and confirmed the expected visible validation error and
+  no publication, proving the selected value reaches validation without changing scoring rules.
+- The replacement browser reopened the baseline synthetic old bundle/record, new guide record
+  and Homarm; the historical TTTN bundle was hash-checked there. The coordinator subsequently
+  reopened that historical result from copied post-replacement data.
+- Standalone persistent-storage proof used a separate Python process inside the same container
+  to exercise NiceGUI's configured path. Normal tab-only flows do not write that persistent store.
+- Full initial track visibility at 1440/1024/768 was observed for the two-target layout fixture.
+  The historical ten-target fixture needs vertical scrolling at 768 because the target buttons
+  wrap above the chart. This existing design is unchanged; no universal above-fold claim is made.
+- Live NCBI, a real SMB mount and legacy KIM precision checks were not rerun. No performance
+  improvement or fix to the deferred intermittent checkbox report is claimed. Exact dependency
+  closure remains a documented manual gate rather than an added `verify-m0.sh` invocation.
+
+Exact artifacts (each run has its own source/commit scope; do not treat older RUNs as current):
+
+- Implementation index: `/home/qbk/qbk-code/tmp/p4-impl-20261024/final/final-commit/HANDOFF.md`.
+  Matching `RUN.txt`, `source-hashes.json`, `source-equivalence.json`, `ATTEMPTS.md` and
+  `command-failures.json` are in that same directory. The index lists absolute paths for every
+  build, JUnit, browser, download, compatibility and replacement artifact.
+- Exact inventories: `/home/qbk/qbk-code/tmp/p4-impl-20261024/final/locks-runtime-pass/diff.json`
+  and `/home/qbk/qbk-code/tmp/p4-impl-20261024/final/locks-test-pass/diff.json`.
+- Replacement: `/home/qbk/qbk-code/tmp/p4-impl-20261024/final/replacement/comparison.json`.
+- Independent review: `/home/qbk/qbk-code/tmp/p4-20261024/reviews/code/OPUS-CODE-REVIEW.md`,
+  with matching `RUN.txt`, `image-probe.log` and `compose-probe.log` in that directory.
+- Coordinator: `/home/qbk/qbk-code/tmp/p4c-20261024/VERIFICATION.md`, `RUN.txt`,
+  `source-hashes.json`, `packaged-source.json`, `deployment.json`, `verification.json`,
+  `durable-before.json`, `durable-after.json`, `launch.json`, `inspect.json` and `stop.log`.
+- Coordinator browser: `/home/qbk/qbk-code/tmp/p4c-20261024/browser-verified/intent.mjs`,
+  `intent.json`, `console.json`, `historical-1440.png`, `historical-768.png` and
+  `scorer-validation.png`. Earlier failed probe attempts and explanatory notes are retained in
+  the parent directory; they reflect fixture permissions, assertion scope, draft confirmation
+  and preserved local tab state, not application fixes.
+
+The user authorized pushing the reviewed feature branch. Main merge and deployment were
+outside that approval. The upgrade plan preserved existing project settings and mounts.
