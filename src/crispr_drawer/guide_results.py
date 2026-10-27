@@ -28,6 +28,7 @@ from crispr_drawer.guides import (
     GuideRow,
     pam_is_iupac_subset,
     read_target_fasta,
+    table_fields,
 )
 from crispr_drawer.models import (
     ArtifactRecord,
@@ -51,25 +52,6 @@ CUT_UNAVAILABLE = (
 
 def reverse_complement(sequence: str) -> str:
     return sequence.translate(_COMPLEMENT)[::-1]
-
-
-def table_fields(score_label: str) -> tuple[str, ...]:
-    return (
-        "target_id",
-        "rank",
-        "target_sequence",
-        "target_location",
-        "target_start_0",
-        "target_end_0",
-        "strand",
-        "gc_percent",
-        "self_complementarity",
-        score_label,
-        "off_targets_mm0",
-        "off_targets_mm1",
-        "off_targets_mm2",
-        "off_targets_mm3",
-    )
 
 
 def read_tsv(data: bytes) -> tuple[tuple[str, ...], tuple[dict[str, str], ...]]:
@@ -151,8 +133,7 @@ def guide_geometry(
     p = len(parameters.pam)
     if strand not in {"+", "-"} or start < 0 or end - start != len(sequence):
         raise InputValidationError("guide has invalid strand or interval")
-    if len(sequence) != parameters.guide_length + p:
-        raise InputValidationError("guide sequence length disagrees with recorded parameters")
+    spacer, pam = parameters.split_sequence(sequence)
     if target_sequence is not None:
         if end > len(target_sequence):
             raise InputValidationError("guide interval is outside the target")
@@ -162,8 +143,6 @@ def guide_geometry(
         if sequence != expected:
             raise InputValidationError("guide sequence disagrees with oriented target slice")
     prefix_pam = parameters.profile.key == "cpf1"
-    pam = sequence[:p] if prefix_pam else sequence[-p:]
-    spacer = sequence[p:] if prefix_pam else sequence[:-p]
     if not pam_is_iupac_subset(pam, parameters.pam):
         raise InputValidationError("guide PAM disagrees with recorded PAM pattern")
     pam_at_start = prefix_pam == (strand == "+")
@@ -175,7 +154,7 @@ def guide_geometry(
     )
 
 
-def parse_guide_row(raw: Mapping[str, str], score_label: str) -> GuideRow:
+def parse_guide_row(raw: Mapping[str, str], parameters: GuideParameters) -> GuideRow:
     validate_guide_id(raw["target_id"], raw["rank"])
     gc = parse_score(raw["gc_percent"])
     if gc is None or not 0 <= gc <= 100:
@@ -185,17 +164,24 @@ def parse_guide_row(raw: Mapping[str, str], score_label: str) -> GuideRow:
     for name in ("off_targets_mm0", "off_targets_mm1", "off_targets_mm2", "off_targets_mm3"):
         if not _MISMATCH_COUNT.fullmatch(raw[name]):
             raise InputValidationError(f"invalid mismatch count: {name}")
+    if "target_sequence" in raw:
+        sequence = raw["target_sequence"]
+    else:
+        spacer, pam = raw["spacer_sequence"], raw["pam_sequence"]
+        if len(spacer) != parameters.guide_length or len(pam) != len(parameters.pam):
+            raise InputValidationError("spacer/PAM lengths disagree with recorded parameters")
+        sequence = pam + spacer if parameters.profile.key == "cpf1" else spacer + pam
     row = GuideRow(
         raw["target_id"],
         parse_integer(raw["rank"], "rank", minimum=1),
-        raw["target_sequence"],
+        sequence,
         raw["target_location"],
         parse_integer(raw["target_start_0"], "guide start"),
         parse_integer(raw["target_end_0"], "guide end", minimum=1),
         raw["strand"],
         gc,
         raw["self_complementarity"],
-        parse_score(raw[score_label]),
+        parse_score(raw[parameters.score_label]),
         raw["off_targets_mm0"],
         raw["off_targets_mm1"],
         raw["off_targets_mm2"],
@@ -357,14 +343,17 @@ def load_guide_result(directory: Path) -> CompletedGuideResult:
         if metadata["aliases"] != expected_aliases:
             raise ManifestValidationError("target aliases disagree with metadata")
         fields, raw_rows = read_tsv(_consumed_bytes(directory, "guides.tsv", records))
-        if fields != table_fields(parameters.score_label):
+        if fields not in (
+            table_fields(parameters.score_label),
+            table_fields(parameters.score_label, legacy=True),
+        ):
             raise ManifestValidationError("guide table has an unexpected schema/score column")
         by_target = {target.target_id: target for target in targets}
         guides = []
         ids: set[str] = set()
         counts = dict.fromkeys(by_target, 0)
         for raw in raw_rows:
-            row = parse_guide_row(raw, parameters.score_label)
+            row = parse_guide_row(raw, parameters)
             if row.target_id not in by_target:
                 raise ManifestValidationError("guide refers to unknown target")
             guide_id = f"{row.target_id}/{row.rank}"

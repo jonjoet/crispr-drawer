@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from dataclasses import asdict
 from typing import Any
 from urllib.parse import quote
 
@@ -553,13 +552,16 @@ async def render_guides(
             warnings = await run.io_bound(read_tsv_rows, result.directory / "warnings.tsv")
             if not page.owns():
                 return
-            if warnings is None:
+            guides = await run.io_bound(read_tsv_rows, result.combined_table)
+            if not page.owns():
+                return
+            if warnings is None or guides is None:
                 raise InputValidationError("Result summary interrupted; see Completed Results")
             for warning in warnings:
                 ui.label(
                     f"{warning['target_id']}: {warning['category']} — {warning['message']}"
                 ).classes("text-amber-900")
-            data_table([asdict(row) for row in result.rows])
+            data_table(list(guides))
             ui.link("Open in Guide Picker", f"/picker?result={quote(result.result_id)}").classes(
                 "text-lg"
             )

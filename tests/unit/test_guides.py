@@ -15,9 +15,12 @@ from crispr_drawer.guides import (
     GuideDesigner,
     GuideLimits,
     GuideParameters,
+    GuideRow,
+    _combined_table_bytes,
     pam_is_iupac_subset,
     read_target_fasta,
 )
+from crispr_drawer.serialization import stable_tsv_bytes
 
 
 @dataclass
@@ -134,6 +137,9 @@ def test_design_uses_exact_argv_config_and_combined_schema(tmp_path: Path) -> No
     assert "CHOPCHOP KIM 2018 score" in table.splitlines()[0]
     assert "\t12.50\t" in table
     assert "target_start_0\ttarget_end_0" in table.splitlines()[0]
+    assert "spacer_sequence\tpam_sequence" in table.splitlines()[0]
+    assert "target_sequence" not in table.splitlines()[0]
+    assert "\t" + "C" * 21 + "\tTTTA\t" in table
     metadata = json.loads(result.metadata.read_text())
     assert metadata["genome_manifest_sha256"] == "a" * 64
     assert metadata["fixed_flags"] == ["-F", "-SC", "-t", "WHOLE", "--rm1perfOff"]
@@ -146,6 +152,31 @@ def test_design_uses_exact_argv_config_and_combined_schema(tmp_path: Path) -> No
     }
     assert metadata["targets"][0]["execution"]["children_max_rss_kib"] == 1234
     assert (result.targets[0].raw_directory / "execution.json").is_file()
+
+
+@pytest.mark.parametrize("enzyme,pam,length", [("cpf1", "TTTC", 19), ("cas9", "TGG", 20)])
+@pytest.mark.parametrize("strand", ["+", "-"])
+def test_combined_table_splits_recorded_profile_without_changing_orientation(
+    enzyme, pam, length, strand
+):
+    from dataclasses import replace
+
+    from crispr_drawer.guide_results import read_tsv
+
+    parameters = replace(GuideParameters.defaults(enzyme), pam=pam, guide_length=length)
+    spacer = "ACGT" * (length // 4) + "ACGT"[:length % 4]
+    sequence = pam + spacer if enzyme == "cpf1" else spacer + pam
+    row = GuideRow(
+        "target", 1, sequence, "target:8", 7, 7 + len(sequence), strand,
+        50, "0", 0.0, "0", "1", "2", "3",
+    )
+    fields, rows = read_tsv(_combined_table_bytes((row,), parameters))
+    assert rows[0]["spacer_sequence"] == spacer
+    assert rows[0]["pam_sequence"] == pam
+    assert rows[0]["target_start_0"] == "7"
+    assert rows[0]["target_end_0"] == str(7 + len(sequence))
+    assert "target_sequence" not in fields
+    assert _combined_table_bytes((), parameters) == stable_tsv_bytes(fields, ())
 
 
 def test_multi_target_failure_is_isolated_and_raw_evidence_retained(tmp_path: Path) -> None:

@@ -158,6 +158,9 @@ crispr-drawer guides assemble --selection-table /scratch/picks-long/selected-gui
   --output-dir /scratch/reassembled
 ```
 
+New guide tables and the picker show `spacer_sequence` (PAM excluded) and `pam_sequence`
+as separate columns. Existing result bundles and selection tables remain readable.
+
 The common guide count is a cap on each target independently. Partial and empty selections can
 be saved and table-exported; constructs require exactly that count for every selected target and
 every scaffold's effective slots. N FASTA fragments give N−1 internal slots, with independent

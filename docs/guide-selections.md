@@ -87,19 +87,22 @@ diagnostic, guide count, and selected count. Unselected and failed targets have 
 Empty selections yield header-only tables plus the sidecar; they cannot assemble constructs.
 
 `original` retains the original `guides.tsv` header, selected field values, and source row order.
+New result bundles have separate `spacer_sequence` and `pam_sequence` columns; an `original`
+export from an older bundle retains its combined `target_sequence` column.
 `long` uses schema `crispr-drawer/selected-guides-long/v1` and these columns in order:
 
 ```text
 schema_version result_id run_metadata_sha256 selection_id selection_name max_guides_per_target
-target_order target_id original_fasta_id guide_order guide_id rank target_sequence spacer_sequence
+target_order target_id original_fasta_id guide_order guide_id rank spacer_sequence
 pam_sequence enzyme pam_pattern guide_length target_start_0 target_end_0 strand gc_percent
 self_complementarity score_label score off_targets_mm0 off_targets_mm1 off_targets_mm2 off_targets_mm3
 ```
 
 `target_order` is the submitted target's one-based ordinal (gaps for omitted targets are allowed).
 `guide_order` is contiguous, one-based within each selected target, following source TSV order.
-`target_sequence` is the engine's full oriented **guide-plus-PAM** string, not the whole submitted
-FASTA record. `guide_length` is spacer length. `score_label` names the recorded model; `score`
+`spacer_sequence` excludes the PAM; `pam_sequence` contains the actual PAM bases. Both are
+guide-oriented on either strand. Coordinates span the full spacer-plus-PAM interval.
+`guide_length` is spacer length. `score_label` names the recorded model; `score`
 preserves its exact published text. `NA` is unavailable; `0.00` is a genuine zero. Scores are not
 editing probabilities. Mismatch strings such as `>=300` remain exact.
 
@@ -112,7 +115,9 @@ Rows follow submitted target order. No arbitrary CHOPCHOP/spreadsheet dialect is
 `selection_exports.import_selection_table(path)` supports these exact long/wide schemas, within
 20 MB by default. It validates one source identity/cap/profile, unique target/guide identities and
 ordinals, complete groups, finite/NA scores, mismatch counts, DNA, coordinates, and agreement of
-spacer/PAM/length with the oriented guide-plus-PAM string. Import order is defined by explicit
+spacer/PAM lengths and the recorded PAM pattern. Older long/wide tables containing the additional
+`target_sequence` field are also accepted and checked against the split sequences.
+Import order is defined by explicit
 ordinals, so rows may be reordered. It does not have the original target reference and cannot
 independently verify source claims or target-slice agreement. It never creates a verified saved
 selection. Assembly provenance records `input_kind: imported_selection_table`, exact input hash,

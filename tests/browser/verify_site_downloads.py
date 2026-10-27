@@ -89,9 +89,8 @@ for archive in sorted(args.downloads.glob("*.zip")):
                 )
                 assert [r["guide_id"] for r in flattened] == ids
                 for row, original in zip(flattened, rows, strict=True):
-                    assert row["target_sequence"] == original["target_sequence"]
-                    assert row["spacer_sequence"] == original["target_sequence"][4:]
-                    assert row["pam_sequence"] == original["target_sequence"][:4]
+                    assert row["spacer_sequence"] == original["spacer_sequence"]
+                    assert row["pam_sequence"] == original["pam_sequence"]
                     for key in ("target_id", "rank", "strand", "target_start_0", "target_end_0"):
                         assert row[key] == original[key]
                     assert row["run_metadata_sha256"] == digest
@@ -107,7 +106,7 @@ for archive in sorted(args.downloads.glob("*.zip")):
             assert len(actual) == len(fasta) == 2
             for row in actual:
                 target_rows = [r for r in rows if r["target_id"] == row["target_id"]]
-                a, b, c = [r["target_sequence"][4:] for r in target_rows]
+                a, b, c = [r["spacer_sequence"] for r in target_rows]
                 expected = "AAA" + a + "CCC" + b + "GGG" + c + "TTT"
                 assert row["guide_ids"].split(";") == [
                     f"{r['target_id']}/{r['rank']}" for r in target_rows

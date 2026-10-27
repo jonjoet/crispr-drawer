@@ -52,7 +52,7 @@ records = _write_target_reference(
     source, [TargetRecord("dense", "Synthetic browser performance fixture", sequence)]
 )
 combined = args.work / "combined.tsv"
-combined.write_bytes(_combined_table_bytes(rows, parameters.score_label))
+combined.write_bytes(_combined_table_bytes(rows, parameters))
 target = TargetGuideResult("dense", "succeeded", tuple(rows), None, None, None, raw)
 run = GuideRun(args.work, tuple(rows), (target,), combined, args.work / "unused")
 annotation = args.work / "annotation.gff3"

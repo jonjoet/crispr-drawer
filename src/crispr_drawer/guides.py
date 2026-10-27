@@ -129,6 +129,15 @@ class GuideParameters:
             return "CHOPCHOP KIM 2018 score"
         return "CHOPCHOP Doench 2016 score"
 
+    def split_sequence(self, sequence: str) -> tuple[str, str]:
+        """Return spacer and PAM from the engine's guide-oriented sequence."""
+        if len(sequence) != self.guide_length + len(self.pam):
+            raise InputValidationError("guide sequence length disagrees with recorded parameters")
+        p = len(self.pam)
+        if self.profile.key == "cpf1":
+            return sequence[p:], sequence[:p]
+        return sequence[:-p], sequence[-p:]
+
     def window_layout(self) -> dict[str, JsonValue]:
         if self.scoring_method == "KIM_2018":
             downstream = 34 - 4 - len(self.pam) - self.guide_length
@@ -360,7 +369,7 @@ class GuideDesigner:
             target_results = tuple(target_results_list)
             rows = tuple(row for result in target_results for row in result.rows)
             combined_table = work / "combined-guides.tsv"
-            combined_table.write_bytes(_combined_table_bytes(rows, parameters.score_label))
+            combined_table.write_bytes(_combined_table_bytes(rows, parameters))
             metadata = work / "run_metadata.json"
             metadata.write_bytes(
                 canonical_json_bytes(
@@ -661,11 +670,11 @@ def parse_chopchop_table(path: Path, target_id: str) -> tuple[GuideRow, ...]:
     return tuple(rows)
 
 
-def _combined_table_bytes(rows: Sequence[GuideRow], score_label: str) -> bytes:
-    fields = (
+def table_fields(score_label: str, *, legacy: bool = False) -> tuple[str, ...]:
+    return (
         "target_id",
         "rank",
-        "target_sequence",
+        *(("target_sequence",) if legacy else ("spacer_sequence", "pam_sequence")),
         "target_location",
         "target_start_0",
         "target_end_0",
@@ -678,13 +687,21 @@ def _combined_table_bytes(rows: Sequence[GuideRow], score_label: str) -> bytes:
         "off_targets_mm2",
         "off_targets_mm3",
     )
+
+
+def _combined_table_bytes(rows: Sequence[GuideRow], parameters: GuideParameters) -> bytes:
+    parameters.validate()
+    score_label = parameters.score_label
+    fields = table_fields(score_label)
     values: list[dict[str, TsvScalar]] = []
     for row in rows:
+        spacer, pam = parameters.split_sequence(row.sequence)
         values.append(
             {
                 "target_id": row.target_id,
                 "rank": row.rank,
-                "target_sequence": row.sequence,
+                "spacer_sequence": spacer,
+                "pam_sequence": pam,
                 "target_location": row.location,
                 "target_start_0": row.start,
                 "target_end_0": row.end,

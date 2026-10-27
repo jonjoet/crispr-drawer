@@ -615,7 +615,7 @@ class PickerPage:
                             },
                             *[
                                 {"field": field}
-                                for field in ("guide_sequence", "spacer_sequence", "gc")
+                                for field in ("spacer_sequence", "pam_sequence", "gc")
                             ],
                             *[{"field": f"off_targets_mm{i}"} for i in range(4)],
                         ],

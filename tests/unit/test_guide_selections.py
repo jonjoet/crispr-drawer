@@ -32,7 +32,12 @@ from crispr_drawer.guide_exports import (
     _write_deterministic_zip,
     _write_target_reference,
 )
-from crispr_drawer.guide_results import guide_geometry, load_guide_result, reverse_complement
+from crispr_drawer.guide_results import (
+    guide_geometry,
+    load_guide_result,
+    read_tsv,
+    reverse_complement,
+)
 from crispr_drawer.guides import (
     GuideParameters,
     GuideRow,
@@ -40,6 +45,7 @@ from crispr_drawer.guides import (
     TargetGuideResult,
     TargetRecord,
     _combined_table_bytes,
+    table_fields,
 )
 from crispr_drawer.selection_exports import (
     LONG_FIELDS,
@@ -120,7 +126,7 @@ def make_bundle(tmp_path: Path, enzyme: str = "cpf1") -> tuple[StorageConfig, Pa
     source = tmp_path / "submitted.fasta"
     sequence_records = _write_target_reference(source, records)
     combined = tmp_path / "combined.tsv"
-    combined.write_bytes(_combined_table_bytes(all_rows, parameters.score_label))
+    combined.write_bytes(_combined_table_bytes(all_rows, parameters))
     run = GuideRun(tmp_path, tuple(all_rows), tuple(targets), combined, tmp_path / "unused.json")
     bundle = storage.results / "example"
     bundle.parent.mkdir()
@@ -200,6 +206,37 @@ def test_reader_preserves_order_scores_failures_and_boundary(tmp_path, enzyme):
     assert result.targets[0].status == "succeeded"
     assert result.warnings[0]["category"] == "engine_warning"
     assert result.guides[0].fields["off_targets_mm3"] == ">=300"
+    assert "target_sequence" not in result.fieldnames
+    for index, guide in enumerate(result.guides[:5]):
+        assert guide.fields["spacer_sequence"] == SPACERS[index][:result.parameters.guide_length]
+        assert guide.fields["pam_sequence"] == ("TTTA" if enzyme == "cpf1" else "AGG")
+
+
+@pytest.mark.parametrize("enzyme", ["cpf1", "cas9"])
+def test_reader_still_opens_legacy_combined_sequences(tmp_path, enzyme):
+    _, bundle = make_bundle(tmp_path, enzyme)
+    current = load_guide_result(bundle)
+    rows = [dict(g.fields, target_sequence=g.row.sequence) for g in current.guides]
+    for row in rows:
+        del row["spacer_sequence"], row["pam_sequence"]
+    fields = table_fields(current.parameters.score_label, legacy=True)
+    (bundle / "guides.tsv").write_bytes(stable_tsv_bytes(fields, rows))
+    reseal(bundle)
+    legacy = load_guide_result(bundle)
+    assert legacy.fieldnames == fields
+    assert [g.row for g in legacy.guides] == [g.row for g in current.guides]
+    assert [g.geometry for g in legacy.guides] == [g.geometry for g in current.guides]
+
+
+def test_reader_rejects_moved_pam_boundary_even_with_same_combined_sequence(tmp_path):
+    _, bundle = make_bundle(tmp_path)
+    fields, rows = read_tsv((bundle / "guides.tsv").read_bytes())
+    rows[0]["spacer_sequence"] = rows[0]["pam_sequence"][-1] + rows[0]["spacer_sequence"]
+    rows[0]["pam_sequence"] = rows[0]["pam_sequence"][:-1]
+    (bundle / "guides.tsv").write_bytes(stable_tsv_bytes(fields, rows))
+    reseal(bundle)
+    with pytest.raises(ManifestValidationError, match="spacer/PAM lengths"):
+        load_guide_result(bundle)
 
 
 @pytest.mark.parametrize(
@@ -237,14 +274,18 @@ def test_reader_rejects_malformed_results(tmp_path, change):
     elif change == "unknown-target":
         rows[0][0] = "absent"
     elif change == "bounds":
-        rows[0][4:6] = ["10000", "10025"]
-        rows[0][3] = "alpha:10001"
+        rows[0][names.index("target_start_0")] = "10000"
+        rows[0][names.index("target_end_0")] = "10025"
+        rows[0][names.index("target_location")] = "alpha:10001"
     elif change == "strand":
-        rows[0][6] = "."
+        rows[0][names.index("strand")] = "."
     elif change in {"pam", "sequence"}:
-        rows[0][2] = ("CCCC" + SPACERS[0]) if change == "pam" else "TTTA" + "A" * 21
+        field = "pam_sequence" if change == "pam" else "spacer_sequence"
+        rows[0][names.index(field)] = "CCCC" if change == "pam" else "A" * 21
     elif change in {"score", "nan"}:
-        rows[0][9] = "nan" if change == "nan" else "garbage"
+        rows[0][names.index(metadata["score"]["label"])] = (
+            "nan" if change == "nan" else "garbage"
+        )
     elif change == "short-row":
         rows[0].pop()
     elif change == "extra-column":
@@ -503,8 +544,8 @@ def test_table_roundtrip_partial_unequal_order_and_exact_fields(source, tmp_path
         ("score", "inf"),
         ("score", ""),
         ("spacer_sequence", "ACGT"),
-        ("pam_sequence", "TTTC"),
-        ("target_sequence", "XYZ"),
+        ("pam_sequence", "CCCC"),
+        ("spacer_sequence", "XYZ"),
         ("guide_length", "0"),
         ("target_start_0", "junk"),
         ("result_id", "another"),
@@ -521,6 +562,37 @@ def test_import_rejects_contradictions(source, tmp_path, field, value):
     rows[0][field] = value
     path = tmp_path / "invalid.tsv"
     path.write_bytes(stable_tsv_bytes(LONG_FIELDS, rows))
+    with pytest.raises(InputValidationError):
+        import_selection_table(path)
+
+
+@pytest.mark.parametrize("enzyme", ["cpf1", "cas9"])
+@pytest.mark.parametrize("layout", ["long", "wide"])
+def test_import_accepts_legacy_full_sequences_and_checks_them(tmp_path, enzyme, layout):
+    storage, bundle = make_bundle(tmp_path, enzyme)
+    result = load_guide_result(bundle)
+    loaded = SelectionStore(storage).save(
+        GuideSelection.create(result, "manual", 2, ("alpha/2", "alpha/1", "beta/2"))
+    )
+    table = selection_table(loaded)
+    fields, rows = read_tsv(table_bytes(table, layout))
+    legacy_fields = []
+    for field in fields:
+        if field.endswith("spacer_sequence"):
+            prefix = field.removesuffix("spacer_sequence")
+            legacy_fields.append(prefix + "target_sequence")
+            for row in rows:
+                spacer, pam = row[field], row[prefix + "pam_sequence"]
+                row[prefix + "target_sequence"] = (
+                    pam + spacer if enzyme == "cpf1" else spacer + pam
+                )
+        legacy_fields.append(field)
+    path = tmp_path / "legacy.tsv"
+    path.write_bytes(stable_tsv_bytes(legacy_fields, rows))
+    assert import_selection_table(path).rows == table.rows
+    full_sequence = "target_sequence" if layout == "long" else "guide_1_target_sequence"
+    rows[0][full_sequence] = "A" * len(rows[0][full_sequence])
+    path.write_bytes(stable_tsv_bytes(legacy_fields, rows))
     with pytest.raises(InputValidationError):
         import_selection_table(path)
 

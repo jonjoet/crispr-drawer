@@ -45,7 +45,6 @@ GUIDE_FIELDS = (
     "guide_order",
     "guide_id",
     "rank",
-    "target_sequence",
     "spacer_sequence",
     "pam_sequence",
     "enzyme",
@@ -104,7 +103,6 @@ def selection_table(loaded: LoadedSelection) -> SelectionTable:
             "guide_order": str(counts[row.target_id]),
             "guide_id": guide.guide_id,
             "rank": guide.fields["rank"],
-            "target_sequence": row.sequence,
             "spacer_sequence": guide.geometry.spacer_sequence,
             "pam_sequence": guide.geometry.pam_sequence,
             "enzyme": result.parameters.profile.key,
@@ -140,12 +138,12 @@ def selection_table(loaded: LoadedSelection) -> SelectionTable:
     return SelectionTable(tuple(rows), provenance, selection.max_guides_per_target)
 
 
-def wide_fields(max_count: int) -> tuple[str, ...]:
+def wide_fields(max_count: int, guide_fields: tuple[str, ...] = GUIDE_FIELDS) -> tuple[str, ...]:
     return (
         COMMON_FIELDS
         + ("selected_count",)
         + tuple(
-            f"guide_{index}_{field}" for index in range(1, max_count + 1) for field in GUIDE_FIELDS
+            f"guide_{index}_{field}" for index in range(1, max_count + 1) for field in guide_fields
         )
     )
 
@@ -201,17 +199,21 @@ def import_selection_table(path: Path, *, max_input_bytes: int = 20_000_000) -> 
     fields, raw_rows = read_tsv(data)
     if not raw_rows:
         raise InputValidationError("empty selection tables cannot assemble constructs")
+    legacy = "target_sequence" in fields or "guide_1_target_sequence" in fields
+    guide_fields = (
+        GUIDE_FIELDS[:3] + ("target_sequence",) + GUIDE_FIELDS[3:] if legacy else GUIDE_FIELDS
+    )
     rows = []
-    if fields == LONG_FIELDS:
+    if fields == COMMON_FIELDS + guide_fields:
         if any(row["schema_version"] != LONG_SCHEMA for row in raw_rows):
             raise InputValidationError("unsupported long table schema")
         rows = list(raw_rows)
     else:
         group_width = len(fields) - len(COMMON_FIELDS) - 1
-        if group_width < 0 or group_width % len(GUIDE_FIELDS):
+        if group_width < 0 or group_width % len(guide_fields):
             raise InputValidationError("incomplete wide guide groups")
-        max_count = group_width // len(GUIDE_FIELDS)
-        if fields != wide_fields(max_count):
+        max_count = group_width // len(guide_fields)
+        if fields != wide_fields(max_count, guide_fields):
             raise InputValidationError("unsupported selection table columns")
         seen_targets: set[str] = set()
         for raw in raw_rows:
@@ -222,7 +224,7 @@ def import_selection_table(path: Path, *, max_input_bytes: int = 20_000_000) -> 
             if count > max_count:
                 raise InputValidationError("selected count exceeds wide groups")
             for index in range(1, max_count + 1):
-                guide = {field: raw[f"guide_{index}_{field}"] for field in GUIDE_FIELDS}
+                guide = {field: raw[f"guide_{index}_{field}"] for field in guide_fields}
                 if index > count:
                     if any(guide.values()):
                         raise InputValidationError("unused wide groups must be empty")
@@ -236,6 +238,8 @@ def import_selection_table(path: Path, *, max_input_bytes: int = 20_000_000) -> 
                 row["schema_version"] = LONG_SCHEMA
                 rows.append(row)
     cap = _validate_import_rows(rows)
+    for row in rows:
+        row.pop("target_sequence", None)
     rows.sort(key=lambda r: (int(r["target_order"]), int(r["guide_order"])))
     claims = {field: rows[0][field] for field in COMMON_FIELDS[1:6]}
     return SelectionTable(
@@ -309,7 +313,7 @@ def _validate_import_rows(rows: Sequence[Mapping[str, str]]) -> int:
         original[parameters.score_label] = raw["score"]
         start = parse_integer(raw["target_start_0"], "guide start")
         original["target_location"] = f"{target_id}:{start + 1}"
-        parsed = parse_guide_row(original, parameters.score_label)
+        parsed = parse_guide_row(original, parameters)
         geometry = guide_geometry(
             parsed.sequence, parsed.start, parsed.end, parsed.strand, parameters
         )

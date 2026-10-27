@@ -14,7 +14,7 @@ existing final directory is never replaced.
 |---|---|
 | `inputs/submitted-targets.fasta` | Exact submitted FASTA bytes for provenance |
 | `targets.fasta`, `targets.fasta.fai` | Normalized target-local JBrowse reference and index |
-| `guides.tsv` | Stable combined guide table with explicit zero-based half-open coordinates |
+| `guides.tsv` | Combined table with separate spacer/PAM columns and zero-based half-open coordinates |
 | `guides.gff3` | One-based inclusive guide features on target sequences only |
 | `annotation.gff3` | Optional submitted plain GFF3, preserved byte-for-byte |
 | `warnings.tsv` | Per-target engine warnings and failures |
@@ -25,6 +25,13 @@ existing final directory is never replaced.
 | `README.html`, `README.txt` | Bundle launch and scope notes |
 | `run_metadata.json` | Canonical run/provenance record and checksummed artifact inventory |
 | `<result-id>.jbrowse.zip` | Deterministic downloadable copy under one bundle-directory prefix |
+
+`guides.tsv` writes `spacer_sequence` and `pam_sequence` in place of the former
+`target_sequence` column. Both contain the actual guide-oriented sequence, including for minus
+strand guides; `pam_sequence` is not the configured IUPAC pattern. The split uses the recorded
+profile (prefix PAM for Cpf1, suffix PAM for Cas9) and PAM length. Coordinates still span the
+full spacer-plus-PAM interval. Raw engine files and GFF3 retain the full oriented sequence.
+The reader also accepts existing bundles with the former `target_sequence` header.
 
 `run_metadata.json` uses schema `crispr-drawer/guide-run/v1`. It records creation time, exact input
 hashes, accepted aliases, selected immutable genome manifest hash, enzyme/scorer parameters and

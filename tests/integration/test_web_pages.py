@@ -123,6 +123,14 @@ async def test_guide_profile_reset_names_publication_and_one_shot_link(user, ser
         assert next(iter(user.find("Output name").elements)).value == "custom-output"
     user.find(content="Design guides", kind=ui.button).click()
     await user.should_see("Completed custom-output", retries=30)
+    await user.should_see("Open in Guide Picker", retries=30)
+    table = next(t for t in user.find(ui.table).elements if "spacer_sequence" in t.rows[0])
+    assert [column["field"] for column in table.columns][2:4] == [
+        "spacer_sequence", "pam_sequence"
+    ]
+    assert table.rows[0]["spacer_sequence"] == "C" * 21
+    assert table.rows[0]["pam_sequence"] == "TTTA"
+    assert "sequence" not in table.rows[0] and "target_sequence" not in table.rows[0]
     assert len(runner.calls) == 2
     assert (workflow.results_root / "custom-output" / "run_metadata.json").is_file()
     await user.open("/picker?result=custom-output")

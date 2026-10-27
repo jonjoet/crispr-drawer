@@ -37,6 +37,12 @@ async def open_fixture(user, picker_storage):
 
 async def test_open_select_cap_failed_target_save_and_exports(user, picker_storage, monkeypatch):
     await open_fixture(user, picker_storage)
+    grid = next(iter(user.find(ui.aggrid).elements))
+    fields = [column.get("field") for column in grid.options["columnDefs"]]
+    assert "spacer_sequence" in fields and "pam_sequence" in fields
+    assert "guide_sequence" not in fields
+    assert grid.options["rowData"][0]["spacer_sequence"] == "ACGTCAGATCGTACGATCAGT"
+    assert grid.options["rowData"][0]["pam_sequence"] == "TTTA"
     user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
     await user.should_see("1 selected")
     user.find(content="Save", kind=ui.button).click()
