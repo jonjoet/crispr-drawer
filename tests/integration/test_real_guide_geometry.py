@@ -32,7 +32,9 @@ def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path, colon_id
         + "N" * 50
         + "\n"
     )
-    storage = StorageConfig(tmp_path / "scratch", tmp_path / "genomes", tmp_path / "results")
+    storage = StorageConfig(
+        tmp_path / "scratch", tmp_path / "genomes", tmp_path / "results", tmp_path / "selections"
+    )
     chopchop = Path(os.environ["CHOPCHOP_HOME"])
     registry = GenomeRegistry(storage, GenomeLimits(), BowtieIndexBuilder(chopchop))
     registry.add_upload("geometry", "Geometry fixture", genome_fasta)
