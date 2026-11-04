@@ -153,7 +153,9 @@ class PickerPage:
                 "Full overlapping recognition sites count on both strands, including Type IIS "
                 "sites at sequence ends. Ambiguous DNA can yield possible hits. "
                 "Changing enzymes keeps your picks. Removal affects all targets, includes "
-                "possible spacer hits, requires Save, and may leave targets incomplete."
+                "possible spacer hits, requires Save, and may leave targets incomplete. "
+                "Screening rejects more than 100,000 hits per sequence or total assembly report "
+                "rows; choose fewer enzymes or smaller inputs. Reports are never truncated."
             )
             self.button("Remove matching selected guides", self.remove_restriction_matches)
             self.restriction_summary = ui.label("").mark("restriction-summary")
@@ -349,14 +351,17 @@ class PickerPage:
             self.assembly_screening.set_text("")
             if self.controller.result is not None:
                 await self.render_current()
-            names = ", ".join(self.controller.restriction_enzymes) or "none"
-            self.restriction_summary.set_text(f"Screening enzymes: {names}. Picks unchanged.")
+        names = ", ".join(self.controller.restriction_enzymes) or "none"
+        self.restriction_summary.set_text(f"Screening enzymes: {names}. Picks unchanged.")
 
     async def restriction_changed(self) -> None:
         c = self.controller
         if not c.owns_tab():
             return
         if self.working:
+            self.restriction_choice.set_value(list(c.restriction_enzymes))
+            return
+        if set(self.restriction_choice.value or ()) == set(c.restriction_enzymes):
             self.restriction_choice.set_value(list(c.restriction_enzymes))
             return
         await self.perform("Screen restriction sites", self.screen_restrictions)

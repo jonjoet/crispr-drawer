@@ -183,6 +183,26 @@ async def test_restriction_flags_keep_picks_until_explicit_removal(user, picker_
     assert page.controller.selection.guide_ids == () and page.controller.dirty
 
 
+async def test_equal_canonical_enzyme_choice_does_not_render_again(user, picker_storage, pages):
+    await open_fixture(user, picker_storage)
+    page = pages[-1]
+    with user.client:
+        page.restriction_choice.set_value(["MboI", "EcoRI"])
+    await user.should_see("Screening enzymes: EcoRI, MboI. Picks unchanged.")
+    generation, chart_id = page.controller.generation, page.chart.id
+    selection, dirty = page.controller.selection, page.controller.dirty
+    with user.client:
+        page.restriction_choice.set_value(["MboI", "EcoRI", "MboI"])
+    for _ in range(100):
+        if page.restriction_choice.value == ["EcoRI", "MboI"]:
+            break
+        await asyncio.sleep(0.01)
+    assert page.restriction_choice.value == ["EcoRI", "MboI"]
+    assert page.controller.generation == generation and page.chart.id == chart_id
+    assert page.controller.selection == selection and page.controller.dirty == dirty
+    await user.should_see("Screening enzymes: EcoRI, MboI. Picks unchanged.")
+
+
 @pytest.mark.parametrize("source", ["Current saved selection", "Imported table"])
 async def test_assembly_restriction_report_for_both_sources(
     user, picker_storage, pages, source, monkeypatch, tmp_path

@@ -14,7 +14,12 @@ from crispr_drawer.fasta import FASTA_LINE_BASES
 from crispr_drawer.guide_results import validate_dna
 from crispr_drawer.guides import _TARGET_ID
 from crispr_drawer.models import validate_genome_id
-from crispr_drawer.restriction import restriction_hits, screening_provenance, validate_enzymes
+from crispr_drawer.restriction import (
+    MAX_RESTRICTION_HITS,
+    restriction_hits,
+    screening_provenance,
+    validate_enzymes,
+)
 from crispr_drawer.selection_exports import SelectionTable, _validate_import_rows, publish_export
 from crispr_drawer.selections import refuse_symlinks
 from crispr_drawer.serialization import JsonValue, TsvScalar, stable_tsv_bytes
@@ -156,7 +161,9 @@ def assemble_constructs(
                     ("spacer", row["guide_id"], row["spacer_sequence"]) for row in rows
                 ]
                 for scope, guide_id, dna in sequences:
-                    for hit in restriction_hits(dna, restriction_enzymes):
+                    for hit in restriction_hits(
+                        dna, restriction_enzymes, max_hits=MAX_RESTRICTION_HITS - len(site_rows)
+                    ):
                         if scope == "construct":
                             flagged_constructs.add(construct_id)
                         site_rows.append({
@@ -251,7 +258,8 @@ def assemble_constructs(
         screening["summary"] = (
             f"Restriction screening: {len(flagged_constructs)}/{len(assignments)} constructs "
             f"flagged; {sum(r['sequence_kind'] == 'construct' for r in site_rows)} construct "
-            f"sites; {sum(r['sequence_kind'] == 'spacer' for r in site_rows)} spacer sites; "
+            f"sites; {sum(r['sequence_kind'] == 'spacer' for r in site_rows)} "
+            "spacer hits across constructs; "
             f"{sum(r['certainty'] == 'possible' for r in site_rows)} possible hits. "
             "All constructs retained. See restriction-sites.tsv."
         )

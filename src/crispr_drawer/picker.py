@@ -162,7 +162,10 @@ class PickerController:
     def screen_with(self, context: dict[str, Any], enzymes: Iterable[str]) -> bool:
         if not self.owns_tab() or self.busy or context != self.context():
             return False
-        self.restriction_enzymes = validate_enzymes(enzymes)
+        chosen = validate_enzymes(enzymes)
+        if chosen == self.restriction_enzymes:
+            return False
+        self.restriction_enzymes = chosen
         self.tab["picker_restriction_enzymes"] = list(self.restriction_enzymes)
         self.generation += 1
         return True

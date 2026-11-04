@@ -174,6 +174,9 @@ scaffolds and junctions, and adds `restriction-sites.tsv` plus screening provena
 are chosen. All constructs are retained. Complete overlapping recognition motifs count on both
 strands, including Type IIS motifs with cuts outside the sequence. Ambiguous DNA yields definite
 or possible matches; this is motif screening, without methylation or digestion prediction.
+Screening rejects more than 100,000 unique hits per sequence or 100,000 total report rows across
+all constructs and spacers. Choose fewer enzymes or a smaller input if this limit is exceeded;
+reports are never truncated and a rejected assembly publishes no output.
 
 The common guide count is a cap on each target independently. Partial and empty selections can
 be saved and table-exported; constructs require exactly that count for every selected target and

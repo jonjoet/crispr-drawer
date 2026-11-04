@@ -122,6 +122,13 @@ recognition motif, observed sequence and certainty. No construct is dropped or c
 records Biopython version, selected enzyme motifs, scan semantics and the report's output hash.
 With no enzymes selected, output files and provenance retain the existing format.
 
+All screening paths allow at most **100,000 unique hits per sequence**. An assembly report also
+allows at most **100,000 rows in total**, counting construct and spacer hits across all targets
+and scaffolds. The summary's spacer count is **spacer hits across constructs**: the same spacer
+is counted again for each scaffold. Exceeding a limit rejects the scan/build with advice to
+choose fewer enzymes or a smaller input; no report is truncated and no partial assembly is
+published. Enzyme choices remain unrestricted, including short recognition motifs.
+
 Screening counts full recognition motifs at either sequence end, overlaps and both orientations;
 palindromes count once on `+`. It is linear (no circular wrap), independent of cut positions, so
 Type IIS sites count even when cuts would lie outside the sequence. Biopython supplies recognition
