@@ -14,9 +14,10 @@ from crispr_drawer.fasta import FASTA_LINE_BASES
 from crispr_drawer.guide_results import validate_dna
 from crispr_drawer.guides import _TARGET_ID
 from crispr_drawer.models import validate_genome_id
+from crispr_drawer.restriction import restriction_hits, screening_provenance, validate_enzymes
 from crispr_drawer.selection_exports import SelectionTable, _validate_import_rows, publish_export
 from crispr_drawer.selections import refuse_symlinks
-from crispr_drawer.serialization import JsonValue
+from crispr_drawer.serialization import JsonValue, TsvScalar, stable_tsv_bytes
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,7 +98,10 @@ def assemble_constructs(
     scaffolds: tuple[Scaffold, ...],
     destination: Path,
     storage: StorageConfig,
+    *,
+    restriction_enzymes: tuple[str, ...] = (),
 ) -> Path:
+    restriction_enzymes = validate_enzymes(restriction_enzymes)
     cap = _validate_import_rows(table.rows)
     if cap != table.max_guides_per_target:
         raise InputValidationError("selection table cap disagrees with its rows")
@@ -135,6 +139,8 @@ def assemble_constructs(
     writer.writerow(("construct_id", "target_id", "scaffold_id", "guide_ids", "length", "sequence"))
     fasta = []
     assignments: list[JsonValue] = []
+    site_rows: list[dict[str, TsvScalar]] = []
+    flagged_constructs: set[str] = set()
     for target_id, rows in groups.items():
         for scaffold in scaffolds:
             construct_id = f"construct-{len(assignments) + 1:06d}"
@@ -145,6 +151,28 @@ def assemble_constructs(
                 if index < len(scaffold.fragments) - 1 or scaffold.trailing_slot:
                     pieces.append(next(spacers))
             sequence = "".join(pieces)
+            if restriction_enzymes:
+                sequences = [("construct", "", sequence)] + [
+                    ("spacer", row["guide_id"], row["spacer_sequence"]) for row in rows
+                ]
+                for scope, guide_id, dna in sequences:
+                    for hit in restriction_hits(dna, restriction_enzymes):
+                        if scope == "construct":
+                            flagged_constructs.add(construct_id)
+                        site_rows.append({
+                            "sequence_kind": scope,
+                            "construct_id": construct_id,
+                            "target_id": target_id,
+                            "scaffold_id": scaffold.scaffold_id,
+                            "guide_id": guide_id,
+                            "enzyme": hit.enzyme,
+                            "start_0": hit.start,
+                            "end_0": hit.end,
+                            "strand": hit.strand,
+                            "recognition_motif": hit.recognition_motif,
+                            "matched_sequence": hit.matched_sequence,
+                            "certainty": hit.certainty,
+                        })
             guide_ids = [row["guide_id"] for row in rows]
             writer.writerow(
                 (
@@ -209,12 +237,27 @@ def assemble_constructs(
             "constructs": assignments,
         }
     )
-    return publish_export(
-        destination,
-        {
-            "constructs.csv": csv_output.getvalue().encode(),
-            "constructs.fasta": ("\n".join(fasta) + "\n").encode(),
-        },
-        provenance,
-        storage,
-    )
+    files = {
+        "constructs.csv": csv_output.getvalue().encode(),
+        "constructs.fasta": ("\n".join(fasta) + "\n").encode(),
+    }
+    if restriction_enzymes:
+        screening = screening_provenance(restriction_enzymes)
+        screening["report"] = "restriction-sites.tsv"
+        screening["coordinates"] = (
+            "zero-based half-open on the full forward construct for construct rows; "
+            "on the guide-oriented spacer for spacer rows; reverse hits use the same coordinates"
+        )
+        screening["summary"] = (
+            f"Restriction screening: {len(flagged_constructs)}/{len(assignments)} constructs "
+            f"flagged; {sum(r['sequence_kind'] == 'construct' for r in site_rows)} construct "
+            f"sites; {sum(r['sequence_kind'] == 'spacer' for r in site_rows)} spacer sites; "
+            f"{sum(r['certainty'] == 'possible' for r in site_rows)} possible hits. "
+            "All constructs retained. See restriction-sites.tsv."
+        )
+        provenance["restriction_screening"] = screening
+        files["restriction-sites.tsv"] = stable_tsv_bytes((
+            "sequence_kind", "construct_id", "target_id", "scaffold_id", "guide_id", "enzyme",
+            "start_0", "end_0", "strand", "recognition_motif", "matched_sequence", "certainty",
+        ), site_rows)
+    return publish_export(destination, files, provenance, storage)

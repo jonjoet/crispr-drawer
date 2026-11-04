@@ -37,7 +37,9 @@ Every TSV schema names its coordinate convention in the corresponding format doc
 
 The M2 combined guide table converts CHOPCHOP's one-based printed start into explicit
 `target_start_0`/`target_end_0` zero-based half-open coordinates on the submitted target record; the
-original engine `target_location` string remains as raw provenance. Available CHOPCHOP score fields
+public `target_location` restores the accepted target ID when an internal engine alias is needed.
+Raw stdout and `raw/<target>/target-id-map.json` preserve the engine location and ID mapping.
+Available CHOPCHOP score fields
 use two decimal places and unavailable values render as `NA`, matching the retained raw table. A
 genuine numeric zero remains `0.00`, never `NA`; the associated reason remains in captured engine
 warnings/raw evidence. Other stable TSV schemas use an empty value plus a machine-readable reason

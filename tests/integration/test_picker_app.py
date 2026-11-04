@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import zipfile
 from unittest.mock import Mock
 
 import pytest
@@ -10,7 +11,7 @@ from nicegui.elements.upload_files import SmallFileUpload
 from test_guide_selections import make_bundle, reseal
 
 from crispr_drawer.picker_io import table_download
-from crispr_drawer.selection_exports import selection_table, table_bytes
+from crispr_drawer.selection_exports import import_selection_table, selection_table, table_bytes
 from crispr_drawer.selections import GuideSelection, SelectionStore
 
 pytest_plugins = ["nicegui.testing.user_plugin"]
@@ -162,6 +163,63 @@ async def test_reopened_picks_are_in_initial_chart_options(user, picker_storage,
     assert page.chart.id != previous_chart
     overlay = next(s for s in page.chart.options["series"] if s["id"] == "selection")
     assert [guide["guide_id"] for guide in overlay["data"]] == ["alpha/2"]
+
+
+async def test_restriction_flags_keep_picks_until_explicit_removal(user, picker_storage, pages):
+    await open_fixture(user, picker_storage)
+    user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
+    await user.should_see("1 selected")
+    user.find(content="Save", kind=ui.button).click()
+    await user.should_see("Selection saved")
+    page = pages[-1]
+    with user.client:
+        page.restriction_choice.set_value(["MboI"])
+    await user.should_see("Screening enzymes: MboI. Picks unchanged.")
+    assert page.controller.selection.guide_ids == ("alpha/2",)
+    assert not page.controller.dirty
+    assert "MboI" in page.rows["alpha/2"]["restriction_sites"]
+    user.find("Remove matching selected guides").click()
+    await user.should_see("Removed 1 matching selected guides across all targets.")
+    assert page.controller.selection.guide_ids == () and page.controller.dirty
+
+
+@pytest.mark.parametrize("source", ["Current saved selection", "Imported table"])
+async def test_assembly_restriction_report_for_both_sources(
+    user, picker_storage, pages, source, monkeypatch, tmp_path
+):
+    from crispr_drawer.constructs import Scaffold
+
+    await open_fixture(user, picker_storage)
+    page = pages[-1]
+    with user.client:
+        page.cap.set_value(1)
+    user.find("Apply name and count").click()
+    await user.should_see("Name and per-target count updated")
+    user.find(ui.aggrid).trigger("cellEditRequest", {"guide_id": "alpha/2", "selected": True})
+    user.find(content="Save", kind=ui.button).click()
+    await user.should_see("Selection saved")
+    with user.client:
+        page.restriction_choice.set_value(["MboI"])
+    await user.should_see("Screening enzymes: MboI. Picks unchanged.")
+    loaded = page.controller.store.load(page.controller.selection.selection_id)
+    table_path = tmp_path / "import.tsv"
+    table_path.write_bytes(table_bytes(selection_table(loaded), "long"))
+    page.imported = import_selection_table(table_path)
+    page.scaffolds = [(Scaffold("body", "0" * 64, (("part", "GATTACA"),), leading_slot=True), 7)]
+    download = Mock()
+    monkeypatch.setattr("crispr_drawer.picker_app.ui.download.file", download)
+    with user.client:
+        page.assembly_source.set_value(source)
+    user.find("Build constructs ZIP").click()
+    await user.should_see("1/1 constructs flagged")
+    with zipfile.ZipFile(download.call_args.args[0]) as archive:
+        assert b"MboI" in archive.read("restriction-sites.tsv")
+        provenance = json.loads(archive.read("provenance.json"))
+        assert provenance["input_kind"] == (
+            "saved_selection" if source == "Current saved selection" else "imported_selection_table"
+        )
+    assert page.controller.selection.guide_ids == ("alpha/2",)
+    assert not page.controller.dirty
 
 
 async def test_busy_scaffold_edits_restore_state_and_stale_page_cannot_render(user, pages):

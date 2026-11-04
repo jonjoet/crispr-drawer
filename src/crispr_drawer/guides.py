@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Protocol, cast
@@ -392,7 +392,12 @@ class GuideDesigner:
         raw = work / "raw" / f"{index:04d}-{_path_component(target.id)}"
         raw.mkdir(parents=True)
         target_path = raw / "target.fasta"
-        _write_target(target_path, target)
+        # The pinned engine splits guide names on colons; each invocation has one target.
+        engine_id = f"drawer_target_{index:04d}" if ":" in target.id else target.id
+        _write_target(target_path, replace(target, id=engine_id))
+        (raw / "target-id-map.json").write_bytes(canonical_json_bytes({
+            "engine_target_id": engine_id, "target_id": target.id,
+        }))
         unsupported = sorted(set(target.sequence) - _CHOPCHOP_FASTA_DNA)
         if unsupported:
             message = (
@@ -431,7 +436,7 @@ class GuideDesigner:
                 raise ToolExecutionError(
                     f"CHOPCHOP exited with status {execution.return_code}"
                 )
-            rows = parse_chopchop_table(stdout_path, target.id)
+            rows = parse_chopchop_table(stdout_path, target.id, engine_target_id=engine_id)
             if not rows:
                 diagnostic = stderr_path.read_text(encoding="utf-8", errors="replace").strip()
                 raise ToolExecutionError(diagnostic or "CHOPCHOP returned no guide rows")
@@ -628,7 +633,9 @@ def read_target_fasta(
     return tuple(records)
 
 
-def parse_chopchop_table(path: Path, target_id: str) -> tuple[GuideRow, ...]:
+def parse_chopchop_table(
+    path: Path, target_id: str, *, engine_target_id: str | None = None
+) -> tuple[GuideRow, ...]:
     try:
         text = path.read_text(encoding="utf-8", errors="strict")
     except (OSError, UnicodeError) as error:
@@ -648,7 +655,9 @@ def parse_chopchop_table(path: Path, target_id: str) -> tuple[GuideRow, ...]:
         efficiency = raw["Efficiency"]
         sequence = _table_value(raw, "Target sequence")
         location = _table_value(raw, "Genomic location")
-        start, end = _target_interval(location, target_id, len(sequence))
+        start, end = _target_interval(location, engine_target_id or target_id, len(sequence))
+        if engine_target_id is not None and engine_target_id != target_id:
+            location = f"{target_id}:{start + 1}"
         rows.append(
             GuideRow(
                 target_id=target_id,

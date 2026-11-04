@@ -106,6 +106,30 @@ order and revalidate both the saved revision and immutable source.
 
 ## Assemble with scaffolds or reuse a table
 
+Expand **Restriction site screening** to choose named enzymes from Biopython's catalogue (none
+by default). The **Spacer restriction sites** column shows enzyme, zero-based half-open interval,
+strand and definite/possible status. It screens guide-oriented `spacer_sequence` only, excluding
+the PAM. Choice and flags preserve membership and source rankings. **Remove matching selected
+guides** removes both definite and possible spacer matches across every target in the current
+selection; Save is required to make removal durable. This may leave incomplete targets.
+
+When enzymes are chosen, both saved-selection and imported-table builds scan spacers and the
+complete assembled construct, including scaffold fragments and boundary-spanning motifs. The
+build shows a hit summary and adds `restriction-sites.tsv` to the ZIP. Construct rows use forward
+construct coordinates even for reverse matches; spacer rows use guide-oriented spacer coordinates.
+The report identifies construct, target, scaffold, guide (spacer rows), enzyme, interval, strand,
+recognition motif, observed sequence and certainty. No construct is dropped or changed. Provenance
+records Biopython version, selected enzyme motifs, scan semantics and the report's output hash.
+With no enzymes selected, output files and provenance retain the existing format.
+
+Screening counts full recognition motifs at either sequence end, overlaps and both orientations;
+palindromes count once on `+`. It is linear (no circular wrap), independent of cut positions, so
+Type IIS sites count even when cuts would lie outside the sequence. Biopython supplies recognition
+motifs, reverse complementation and IUPAC base definitions. For ambiguous scaffold DNA, a hit is
+**definite** when all represented bases satisfy one motif alternative, or **possible** when at least one
+represented sequence satisfies it. Possible matches are flagged rather than called clean. Motif
+screening does not model methylation or predict actual digestion.
+
 Upload independently named ordered FASTAs. Each has one or more nonempty fragments. N fragments
 give N−1 internal slots; leading and trailing slots are independently off by default. One fragment
 supports either end (one spacer) or both ends (two spacers). The view shows fragment/slot counts and

@@ -98,7 +98,8 @@ def table_download(
 
 
 def construct_download(
-    table: SelectionTable, scaffolds: tuple[Scaffold, ...], workspace: Path, storage: StorageConfig
+    table: SelectionTable, scaffolds: tuple[Scaffold, ...], workspace: Path, storage: StorageConfig,
+    restriction_enzymes: tuple[str, ...] = (),
 ) -> Path:
     summary = assembly_summary(table, scaffolds)
     if summary.total_bases > ASSEMBLED_BASE_LIMIT:
@@ -108,8 +109,19 @@ def construct_download(
         )
     if summary.issues:
         raise InputValidationError("incomplete assembly: " + "; ".join(summary.issues))
-    directory = assemble_constructs(table, scaffolds, workspace / "output", storage)
-    return zip_outputs(directory, ("constructs.csv", "constructs.fasta"))
+    directory = assemble_constructs(
+        table, scaffolds, workspace / "output", storage, restriction_enzymes=restriction_enzymes
+    )
+    names: tuple[str, ...] = ("constructs.csv", "constructs.fasta")
+    if restriction_enzymes:
+        names += ("restriction-sites.tsv",)
+    return zip_outputs(directory, names)
+
+
+def construct_screening_summary(archive: Path) -> str:
+    with zipfile.ZipFile(archive) as source:
+        provenance = json.loads(source.read("provenance.json"))
+    return str(provenance.get("restriction_screening", {}).get("summary", ""))
 
 
 def saved_table(store: SelectionStore, selection_id: str, checksum: str) -> SelectionTable:

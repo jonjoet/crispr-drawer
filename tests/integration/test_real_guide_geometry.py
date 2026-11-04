@@ -3,6 +3,8 @@
 import os
 from pathlib import Path
 
+import pytest
+
 from crispr_drawer.bowtie import BowtieIndexBuilder
 from crispr_drawer.config import StorageConfig
 from crispr_drawer.fasta import GenomeLimits
@@ -10,10 +12,13 @@ from crispr_drawer.genomes import GenomeRegistry
 from crispr_drawer.guide_exports import GuideWorkflow
 from crispr_drawer.guide_results import load_guide_result
 from crispr_drawer.guides import GuideDesigner, GuideLimits, GuideParameters
+from crispr_drawer.selection_exports import selection_table
+from crispr_drawer.selections import GuideSelection, SelectionStore
 from crispr_drawer.serialization import canonical_json_bytes
 
 
-def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path) -> None:
+@pytest.mark.parametrize("colon_ids", [False, True])
+def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path, colon_ids: bool) -> None:
     # Expected inserts and reverse complements are literal, independent of geometry helpers.
     examples = {
         "cpf1": ("TTTAACGTCAGATCGTACGATCAGT", "ACTGATCGTACGATCTGACGTTAAA"),
@@ -21,7 +26,7 @@ def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path) -> None:
     }
     genome_fasta = tmp_path / "genome.fasta"
     genome_fasta.write_text(
-        ">reference\n"
+        (">reference:part:1\n" if colon_ids else ">reference\n")
         + "N" * 50
         + ("N" * 50).join(sequence for pair in examples.values() for sequence in pair)
         + "N" * 50
@@ -40,17 +45,22 @@ def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path) -> None:
         timeout_seconds=180,
     )
     observations = []
+    forward_id = "forward:part:1" if colon_ids else "forward"
+    reverse_id = "reverse:part:1" if colon_ids else "reverse"
     for enzyme, (forward, reverse) in examples.items():
         path = tmp_path / f"{enzyme}.fasta"
         path.write_text(
-            f">forward\n{'G' * 10}{forward}{'G' * 10}\n>reverse\n{'G' * 10}{reverse}{'G' * 10}\n"
+            f">{forward_id}\n{'G' * 10}{forward}{'G' * 10}\n"
+            f">{reverse_id}\n{'G' * 10}{reverse}{'G' * 10}\n"
         )
         run = GuideWorkflow(designer, storage.results).run(
             path, genome, GuideParameters.defaults(enzyme), result_id=f"geometry-{enzyme}"
         )
         result = load_guide_result(run.directory)
         assert all(target.status == "succeeded" for target in result.targets)
-        for target_id, strand in (("forward", "+"), ("reverse", "-")):
+        assert [t.target_id for t in result.targets] == [forward_id, reverse_id]
+        assert all(t.original_fasta_id == t.target_id for t in result.targets)
+        for target_id, strand in ((forward_id, "+"), (reverse_id, "-")):
             matches = [
                 guide
                 for guide in result.guides
@@ -61,6 +71,8 @@ def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path) -> None:
             ]
             assert len(matches) == 1
             guide = matches[0]
+            assert guide.row.location == f"{target_id}:11"
+            assert guide.guide_id.startswith(target_id + "/")
             expected_spacer = (
                 "ACGTCAGATCGTACGATCAGT" if enzyme == "cpf1" else "ACGTCAGATCGTACGATCAG"
             )
@@ -85,4 +97,9 @@ def test_real_engine_geometry_both_profiles_and_strands(tmp_path: Path) -> None:
         for target in result.targets:
             ranks = [g.row.rank for g in result.guides if g.row.target_id == target.target_id]
             assert sorted(ranks) == list(range(1, len(ranks) + 1))
+        loaded = SelectionStore(storage).save(GuideSelection.create(
+            result, "original IDs", 1, tuple(o["guide_id"] for o in observations
+                                            if o["enzyme"] == enzyme)
+        ))
+        assert {r["target_id"] for r in selection_table(loaded).rows} == {forward_id, reverse_id}
     (tmp_path / "geometry-observations.json").write_bytes(canonical_json_bytes(observations))

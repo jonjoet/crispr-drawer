@@ -225,3 +225,26 @@ def test_design_rechecks_resolved_bowtie_checksums_immediately_before_use(
     with pytest.raises(ToolExecutionError, match="Bowtie artifact"):
         designer.design(target, genome, GuideParameters.defaults("cpf1"))
     assert runner.calls == []
+
+
+def test_colon_ids_use_engine_aliases_and_preserve_originals_without_path_collisions(tmp_path):
+    from test_guide_exports import TargetAwareRunner
+
+    runner = TargetAwareRunner()
+    designer = _designer(tmp_path, runner)
+    target = tmp_path / "targets.fa"
+    ids = ("forward:part:1", "forward_part_1", "drawer_target_0001")
+    target.write_text("".join(f">{name} original description\n{'A' * 80}\n" for name in ids))
+    result = designer.design(target, _genome(tmp_path), GuideParameters.defaults("cpf1"))
+    assert [row.target_id for row in result.rows] == list(ids)
+    assert [row.location for row in result.rows] == [f"{name}:5" for name in ids]
+    assert len({t.raw_directory for t in result.targets}) == len(ids)
+    assert all(t.status == "succeeded" for t in result.targets)
+    for item in result.targets:
+        mapping = json.loads((item.raw_directory / "target-id-map.json").read_text())
+        assert mapping["target_id"] == item.target_id
+        assert ":" not in mapping["engine_target_id"]
+        assert (item.raw_directory / "target.fasta").read_text().startswith(
+            ">" + mapping["engine_target_id"] + " original description\n"
+        )
+    assert target.read_text() == (result.work_directory / "submitted-targets.fasta").read_text()

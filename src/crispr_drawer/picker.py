@@ -11,6 +11,7 @@ from typing import Any
 from crispr_drawer.errors import InputValidationError
 from crispr_drawer.gff import Annotation
 from crispr_drawer.guide_results import CompletedGuide, CompletedGuideResult, CompletedTarget
+from crispr_drawer.restriction import restriction_hits, validate_enzymes
 from crispr_drawer.selections import GuideSelection, SelectionStore
 
 
@@ -33,6 +34,7 @@ class PickerController:
         self.dirty = False
         self.busy = False
         self.generation = 0
+        self.restriction_enzymes = validate_enzymes(tab.get("picker_restriction_enzymes", ()))
 
     def owns_tab(self) -> bool:
         return self.tab.get("picker_owner") == self.token
@@ -156,6 +158,29 @@ class PickerController:
                 candidate = candidate.remove(self.result, guide_id)
         self.selection, self.dirty = candidate, True
         self._persist()
+
+    def screen_with(self, context: dict[str, Any], enzymes: Iterable[str]) -> bool:
+        if not self.owns_tab() or self.busy or context != self.context():
+            return False
+        self.restriction_enzymes = validate_enzymes(enzymes)
+        self.tab["picker_restriction_enzymes"] = list(self.restriction_enzymes)
+        self.generation += 1
+        return True
+
+    def remove_matching(self, context: dict[str, Any], guide_ids: tuple[str, ...]) -> bool:
+        if not self.owns_tab() or self.busy or context != self.context():
+            return False
+        if self.result is None or self.selection is None:
+            raise InputValidationError("open a valid result first")
+        matches = set(guide_ids)
+        candidate = replace(self.selection, guide_ids=tuple(
+            g for g in self.selection.guide_ids if g not in matches
+        ))
+        candidate.validate(self.result)
+        if candidate != self.selection:
+            self.selection, self.dirty = candidate, True
+            self._persist()
+        return True
 
     async def save(self, *, as_new: bool = False) -> bool:
         if not self.owns_tab() or self.busy or self.result is None or self.selection is None:
@@ -322,7 +347,8 @@ def selection_overlay(options: dict[str, Any], selected: tuple[str, ...]) -> dic
 
 
 def guide_rows(
-    result: CompletedGuideResult, target_id: str, selected: tuple[str, ...]
+    result: CompletedGuideResult, target_id: str, selected: tuple[str, ...],
+    restriction_enzymes: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     ids = set(selected)
     return [
@@ -335,6 +361,10 @@ def guide_rows(
             "strand": g.row.strand,
             "spacer_sequence": g.geometry.spacer_sequence,
             "pam_sequence": g.geometry.pam_sequence,
+            "restriction_sites": "; ".join(
+                f"{h.enzyme} [{h.start},{h.end}) {h.strand} {h.certainty}"
+                for h in restriction_hits(g.geometry.spacer_sequence, restriction_enzymes)
+            ),
             "score_label": result.parameters.score_label,
             "score_value": g.row.score,
             "score_text": g.fields[result.parameters.score_label],
@@ -344,3 +374,11 @@ def guide_rows(
         for g in result.guides
         if g.row.target_id == target_id
     ]
+
+
+def matching_guide_ids(
+    result: CompletedGuideResult, enzymes: tuple[str, ...], selected: tuple[str, ...]
+) -> tuple[str, ...]:
+    ids = set(selected)
+    return tuple(g.guide_id for g in result.guides if g.guide_id in ids
+                 and restriction_hits(g.geometry.spacer_sequence, enzymes))

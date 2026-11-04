@@ -18,7 +18,7 @@ existing final directory is never replaced.
 | `guides.gff3` | One-based inclusive guide features on target sequences only |
 | `annotation.gff3` | Optional submitted plain GFF3, preserved byte-for-byte |
 | `warnings.tsv` | Per-target engine warnings and failures |
-| `raw/<target>/` | Per-target FASTA, argv, config, stdout/stderr, execution data, and engine files |
+| `raw/<target>/` | Per-target FASTA, engine/public ID mapping, argv, config, stdout/stderr, execution data, and engine files |
 | `config.json` | Portable relative-path JBrowse 2 configuration |
 | `local.template.jbrowse` | Desktop-local configuration template |
 | `resolve-local.sh`, `.ps1`, `.cmd` | Dependency-free local-path resolvers/Windows launcher |
@@ -44,9 +44,16 @@ ZIP member against the source file bytes.
 
 Without annotation, FASTA IDs are unchanged. For one FASTA record and one unambiguous GFF3 sequence
 ID, a differing GFF3 ID becomes the accepted target ID before guide design; the original FASTA ID is
-recorded as an alias. The accepted ID therefore appears consistently in engine output, guide TSV,
+recorded as an alias. The accepted ID therefore appears consistently in public guide TSV,
 guide GFF3, reference FASTA/FAI, and metadata. A multi-record annotation must use exactly the FASTA
 ID set; no positional or similarity-based mapping is attempted.
+
+The pinned engine cannot parse colons in its target IDs. For such IDs only, the adapter submits an
+internal `drawer_target_<ordinal>` name and restores the accepted ID in parsed rows and public
+`target_location` strings. This does not change reference FASTA IDs, reader IDs, guide/selection
+IDs or the annotation alias rule above. Each raw target directory contains `target-id-map.json`
+with `engine_target_id` and `target_id`; `target.fasta` and raw stdout retain the engine name.
+Raw directory names include input ordinals, keeping IDs such as `part:1` and `part_1` separate.
 
 ## Opening JBrowse
 

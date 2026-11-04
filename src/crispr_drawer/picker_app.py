@@ -19,7 +19,13 @@ from nicegui import app, events, run, ui
 from crispr_drawer.config import ConfigurationError, StorageConfig
 from crispr_drawer.constructs import Scaffold, read_scaffold
 from crispr_drawer.errors import CrisprDrawerError, InputValidationError
-from crispr_drawer.picker import PickerController, guide_rows, selection_overlay, track_options
+from crispr_drawer.picker import (
+    PickerController,
+    guide_rows,
+    matching_guide_ids,
+    selection_overlay,
+    track_options,
+)
 from crispr_drawer.picker_io import (
     ASSEMBLED_BASE_LIMIT,
     SCAFFOLD_BYTE_LIMIT,
@@ -27,6 +33,7 @@ from crispr_drawer.picker_io import (
     TABLE_BYTE_LIMIT,
     assembly_summary,
     construct_download,
+    construct_screening_summary,
     expire_workspaces,
     new_workspace,
     read_annotations,
@@ -34,6 +41,7 @@ from crispr_drawer.picker_io import (
     saved_table,
     table_download,
 )
+from crispr_drawer.restriction import enzyme_names
 from crispr_drawer.selection_exports import SelectionTable, import_selection_table
 from crispr_drawer.selections import SelectionStore
 from crispr_drawer.ui import scan_completed_guide_results
@@ -133,6 +141,22 @@ class PickerPage:
             self.cap = ui.number("Guides per target", value=3, min=1, step=1, precision=0)
             self.button("Apply name and count", self.apply_setup)
             self.button("Discard draft", self.discard)
+        with ui.expansion("Restriction site screening").props("dense").classes("w-full"):
+            self.restriction_choice = ui.select(
+                list(enzyme_names()), multiple=True, with_input=True,
+                value=list(self.controller.restriction_enzymes), label="Restriction enzymes",
+                on_change=self.restriction_changed,
+            ).props("use-chips clearable").classes("w-full")
+            ui.label(
+                "Flags scan spacers only (PAM excluded). Builds also scan the full assembled "
+                "DNA, including scaffolds and junctions, and include a site report. "
+                "Full overlapping recognition sites count on both strands, including Type IIS "
+                "sites at sequence ends. Ambiguous DNA can yield possible hits. "
+                "Changing enzymes keeps your picks. Removal affects all targets, includes "
+                "possible spacer hits, requires Save, and may leave targets incomplete."
+            )
+            self.button("Remove matching selected guides", self.remove_restriction_matches)
+            self.restriction_summary = ui.label("").mark("restriction-summary")
         with ui.tabs().props("dense").classes("w-full") as tabs:
             self.pick_tab = ui.tab("Pick guides")
             self.review_tab = ui.tab("Review & export")
@@ -199,6 +223,7 @@ class PickerPage:
                 self.budget_label = ui.label(
                     "Assembly uses source-table spacer order, one target per construct."
                 )
+                self.assembly_screening = ui.label("").mark("assembly-screening")
                 self.button("Build constructs ZIP", self.assemble_chosen).props(
                     "unelevated color=primary", remove="outline"
                 )
@@ -315,6 +340,43 @@ class PickerPage:
     def update_controls(self) -> None:
         for control in [*self.command_buttons, *self.scaffold_controls]:
             control.set_enabled(not self.working)
+        self.restriction_choice.set_enabled(not self.working)
+
+    async def screen_restrictions(self) -> None:
+        if self.controller.screen_with(
+            self.controller.context(), self.restriction_choice.value or ()
+        ):
+            self.assembly_screening.set_text("")
+            if self.controller.result is not None:
+                await self.render_current()
+            names = ", ".join(self.controller.restriction_enzymes) or "none"
+            self.restriction_summary.set_text(f"Screening enzymes: {names}. Picks unchanged.")
+
+    async def restriction_changed(self) -> None:
+        c = self.controller
+        if not c.owns_tab():
+            return
+        if self.working:
+            self.restriction_choice.set_value(list(c.restriction_enzymes))
+            return
+        await self.perform("Screen restriction sites", self.screen_restrictions)
+        if c.owns_tab():
+            self.restriction_choice.set_value(list(c.restriction_enzymes))
+
+    async def remove_restriction_matches(self) -> None:
+        c = self.controller
+        if c.result is None or c.selection is None:
+            raise InputValidationError("open a valid result first")
+        context = c.context()
+        ids = await self.io(matching_guide_ids, c.result, c.restriction_enzymes,
+                            c.selection.guide_ids)
+        if c.remove_matching(context, ids):
+            await self.render_current()
+            self.restriction_summary.set_text(
+                f"Removed {len(ids)} matching selected guides across all targets. "
+                "Save changes; targets may be incomplete."
+                if ids else "No selected guides match the chosen enzymes."
+            )
 
     async def confirm_replacement(self) -> bool:
         if not self.controller.owns_tab():
@@ -511,7 +573,8 @@ class PickerPage:
         target = next(t for t in result.targets if t.target_id == self.controller.active_target)
         annotations = await self.io(read_annotations, result)
         options = await self.io(track_options, result, target, annotations)
-        rows = await self.io(guide_rows, result, target.target_id, selection.guide_ids)
+        rows = await self.io(guide_rows, result, target.target_id, selection.guide_ids,
+                             self.controller.restriction_enzymes)
         initial_selection = selection_overlay(options, selection.guide_ids)["series"][0]
         for series in options["series"]:
             if series["id"] == initial_selection["id"]:
@@ -607,6 +670,8 @@ class PickerPage:
                                 for field in ("rank", "start", "end", "strand")
                             ],
                             {"field": "guide_id", "headerName": "Canonical ID", "width": 210},
+                            {"field": "restriction_sites", "headerName": "Spacer restriction sites",
+                             "width": 260},
                             {
                                 "field": "score_value",
                                 "headerName": result.parameters.score_label,
@@ -903,7 +968,10 @@ class PickerPage:
             + "; ".join(summary.issues)
         )
         workspace = await self.io(new_workspace, self.storage)
-        archive = await self.io(construct_download, table, scaffolds, workspace, self.storage)
+        archive = await self.io(construct_download, table, scaffolds, workspace, self.storage,
+                                self.controller.restriction_enzymes)
+        screening = await self.io(construct_screening_summary, archive)
+        self.assembly_screening.set_text("Last build · " + screening if screening else "")
         ui.download.file(archive, filename="constructs.zip")
         self.message(
             f"Construct CSV, multi-FASTA and provenance ready · {summary.total_bases:,} bases"

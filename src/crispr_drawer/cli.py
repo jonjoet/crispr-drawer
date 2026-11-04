@@ -109,6 +109,8 @@ def build_parser() -> argparse.ArgumentParser:
     assemble.add_argument("--leading-slot", action="append", default=[], metavar="NAME")
     assemble.add_argument("--trailing-slot", action="append", default=[], metavar="NAME")
     assemble.add_argument("--output-dir", required=True, type=Path)
+    assemble.add_argument("--restriction-enzyme", action="append", default=[], metavar="NAME",
+                          help="screen spacers and complete constructs; repeat for each enzyme")
     assemble.set_defaults(handler=_guides_assemble)
 
     homarm = domains.add_parser("homarm", help="check complete donor terminal placements")
@@ -302,7 +304,8 @@ def _guides_assemble(args: argparse.Namespace) -> int:
         raise InputValidationError("end-slot option refers to an unknown scaffold name")
     scaffolds = tuple(read_scaffold(path, name, leading_slot=name in leading,
                                    trailing_slot=name in trailing) for name, path in paths.items())
-    path = assemble_constructs(table, scaffolds, args.output_dir, storage)
+    path = assemble_constructs(table, scaffolds, args.output_dir, storage,
+                              restriction_enzymes=tuple(args.restriction_enzyme))
     sys.stdout.buffer.write(canonical_json_bytes({"export_directory": str(path)}))
     return 0
 

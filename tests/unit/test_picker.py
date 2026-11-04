@@ -309,6 +309,7 @@ async def test_upload_server_limits_before_read_and_scaffold_count(tmp_path, mon
     c, _ = controller(tmp_path)
     page = PickerPage(c)
     messages = []
+    page.restriction_choice = Mock()
     page.message = messages.append
     file = SimpleNamespace(size=lambda: 20_000_001, read=Mock(side_effect=AssertionError("read")))
     with pytest.raises(InputValidationError, match="20,000,000"):

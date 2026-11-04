@@ -156,10 +156,24 @@ crispr-drawer guides assemble --selection-id SELECTION_ID \
 crispr-drawer guides assemble --selection-table /scratch/picks-long/selected-guides.tsv \
   --scaffold alternative=/scratch/alternative.fasta --leading-slot alternative \
   --output-dir /scratch/reassembled
+# Optional: screen spacers AND full assembled DNA, including scaffold junctions.
+crispr-drawer guides assemble --selection-id SELECTION_ID \
+  --scaffold cassette=/scratch/scaffold.fasta --restriction-enzyme BsaI \
+  --restriction-enzyme EcoRI --output-dir /scratch/screened-constructs
 ```
 
 New guide tables and the picker show `spacer_sequence` (PAM excluded) and `pam_sequence`
 as separate columns. Existing result bundles and selection tables remain readable.
+Colon-containing target FASTA IDs are preserved in public results and selections; only the
+legacy engine receives an internal alias, recorded in each raw target's `target-id-map.json`.
+
+The picker's **Restriction site screening** chooses named enzymes from Biopython's catalogue.
+Spacer flags exclude the PAM; **Remove matching selected guides** explicitly removes matching
+picks across all targets and requires Save. Assembly also checks full constructs, including
+scaffolds and junctions, and adds `restriction-sites.tsv` plus screening provenance when enzymes
+are chosen. All constructs are retained. Complete overlapping recognition motifs count on both
+strands, including Type IIS motifs with cuts outside the sequence. Ambiguous DNA yields definite
+or possible matches; this is motif screening, without methylation or digestion prediction.
 
 The common guide count is a cap on each target independently. Partial and empty selections can
 be saved and table-exported; constructs require exactly that count for every selected target and
