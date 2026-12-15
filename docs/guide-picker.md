@@ -165,7 +165,10 @@ evidence directories are swept.
 
 ## Reproduce verification
 
-Use a fresh run under `~/qbk-code/tmp`; write `RUN.txt` with commit, dirty state, UTC start and purpose
+The original picker checks below use external fixtures. See [testing](testing.md) for
+the distinction between portable checks and historical runs.
+
+Use a fresh directory outside the checkout. Write `RUN.txt` with commit, dirty state, UTC start and purpose
 before other evidence. Preserve every attempt. Snapshot the actual dirty source, then build it:
 
 ```bash
@@ -187,9 +190,8 @@ legacy KIM precision assertions are a separate baseline issue; no science tolera
 Freshly copy and validate the retained Phase 0 TTTN bundle before browser work, retaining input
 hashes before/after. Fixture recovery instructions are in
 [`HANDOFF-2026-10-22-astra.md`](development-archive/interface-overhaul/HANDOFF-2026-10-22-astra.md).
-Use the simultaneous launch above with only fresh evidence scratch/selections writable. Browser
-scripts need an existing `playwright-core` and Chromium installation (set `PLAYWRIGHT_MODULE` and
-`CHROMIUM_PATH` for your host); no npm frontend build is involved:
+Use the simultaneous launch above with only fresh evidence scratch/selections writable.
+See [browser prerequisites](testing.md#browser-prerequisites) for the optional path overrides.
 
 ```bash
 RUN_DIR="$PICKER_RUN/browser" PICKER_URL=http://127.0.0.1:8502 \
@@ -230,8 +232,8 @@ fresh control files. Run `review_fixes.mjs` with `RUN_DIR`, `PICKER_URL` and the
 edits after completion and both imported layouts, including shuffled long rows. Check downloaded
 sequences, displayed flags and provenance independently with
 `python3 tests/browser/verify_review_fixes.py "$RUN_DIR"`. Preserve its expanded CSV/FASTA/provenance,
-screenshots and observations alongside the browser console log. Use a short host `TMPDIR` under
-`~/qbk-code/tmp` with its own `RUN.txt` if Chromium's Unix socket exceeds the path length limit.
+screenshots and observations alongside the browser console log. If Chromium's Unix socket
+exceeds the path length limit, use a shorter host `TMPDIR` with its own `RUN.txt`.
 
 `selection.mjs` uses real Selected checkbox inputs and checks row values, tab draft, tray, selection
 data and actual visible outlines after repeated/rapid toggles, sorting/filtering, cap rejection and

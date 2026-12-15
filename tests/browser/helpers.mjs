@@ -1,11 +1,21 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
+export async function launchBrowser() {
+  const moduleName = process.env.PLAYWRIGHT_MODULE || 'playwright-core';
+  const {chromium} = await import(moduleName).catch(cause => {
+    throw new Error(`Cannot load ${moduleName}. Install playwright-core or set PLAYWRIGHT_MODULE.`, {cause});
+  });
+  return chromium.launch({
+    headless: true,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
+  });
+}
+
 export async function launch() {
   const dir=process.env.RUN_DIR;
   assert(dir && fs.existsSync(`${dir}/RUN.txt`),'RUN_DIR with RUN.txt required');
-  const {chromium}=await import(process.env.PLAYWRIGHT_MODULE || '/home/qbk/qbk-code/node_modules/playwright-core/index.mjs');
-  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH || '/home/qbk/.cache/ms-playwright/chromium-1246/chrome-linux64/chrome'});
+  const browser=await launchBrowser();
   const context=await browser.newContext({viewport:{width:1650,height:1150},acceptDownloads:true});
   const page=await context.newPage(), logs=[];
   const watch=p=>{p.on('console',m=>logs.push({type:m.type(),text:m.text()}));p.on('pageerror',e=>logs.push({type:'pageerror',text:e.message}));};

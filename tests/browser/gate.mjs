@@ -1,11 +1,11 @@
-// Run with RUN_DIR, PICKER_URL and an installed PLAYWRIGHT_MODULE; no frontend build.
+// Browser prerequisites and optional overrides are documented in docs/testing.md.
 import fs from 'node:fs';
 import os from 'node:os';
 import assert from 'node:assert/strict';
-const {chromium} = await import(process.env.PLAYWRIGHT_MODULE || '/home/qbk/qbk-code/node_modules/playwright-core/index.mjs');
+import {launchBrowser} from './helpers.mjs';
 const dir=process.env.RUN_DIR;
 if(!dir || !fs.existsSync(`${dir}/RUN.txt`)) throw new Error('RUN_DIR with RUN.txt required');
-const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || '/home/qbk/.cache/ms-playwright/chromium-1246/chrome-linux64/chrome',headless:true});
+const browser=await launchBrowser();
 const page=await browser.newPage({viewport:{width:1500,height:1000}}), consoleLog=[], report={};
 page.on('console',m=>consoleLog.push({type:m.type(),text:m.text()}));
 page.on('pageerror',e=>consoleLog.push({type:'pageerror',text:e.message}));
