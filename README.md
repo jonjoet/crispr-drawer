@@ -33,4 +33,5 @@ mounts. See [upgrading an existing installation](docs/operations.md#full-nicegui
 ## License and provenance
 
 The [MIT license](LICENSE) covers CRISPR Drawer. Third-party components retain their own
-licenses. See the [CHOPCHOP inventory and notices](vendor/chopchop/UPSTREAM.md).
+licenses. See the [third-party notices](THIRD_PARTY_NOTICES.md) and
+[CHOPCHOP inventory](vendor/chopchop/UPSTREAM.md).

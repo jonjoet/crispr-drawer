@@ -63,7 +63,8 @@ RUN mkdir /opt/ncbi-datasets-cli \
 COPY requirements-runtime.txt ./
 RUN python3 -m pip install -r requirements-runtime.txt
 
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md LICENSE THIRD_PARTY_NOTICES.md ./
+COPY licenses/ ./licenses/
 COPY src/ ./src/
 COPY scripts/container-entrypoint.sh /usr/local/bin/container-entrypoint
 COPY --from=chopchop-runtime /usr/local/bin/python2.7 /usr/local/bin/python2.7
