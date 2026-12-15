@@ -10,7 +10,9 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
     expected: dict[Path, str] = {}
     for line in manifest.read_text().splitlines():
         digest, relative = line.split("  ", 1)
-        expected[Path(relative)] = digest
+        path = Path(relative)
+        assert path not in expected, f"Duplicate upstream path: {path}"
+        expected[path] = digest
 
     local_metadata = {
         Path("UPSTREAM.md"),
@@ -18,6 +20,8 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
         Path("chopchop.runtime.py"),
     }
     actual = {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
+    for excluded in ("models/inDelphi-model", "svm_light", "uCRISPR"):
+        assert not (root / excluded).exists(), f"Excluded upstream directory: {excluded}"
     local_metadata.update(path for path in actual if path.parts[0] == "LOCAL_PATCHES")
     assert actual - local_metadata == set(expected)
     assert not any(path.name == ".git" for path in root.rglob("*"))

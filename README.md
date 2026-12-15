@@ -203,5 +203,5 @@ persistence checks are recorded in
 
 ## License and provenance
 
-CRISPR Drawer is MIT licensed. Vendored CHOPCHOP retains its own license and exact-source provenance
-in [`vendor/chopchop/UPSTREAM.md`](vendor/chopchop/UPSTREAM.md).
+The [MIT license](LICENSE) covers CRISPR Drawer. Third-party components retain their own
+licenses. See the [CHOPCHOP inventory and notices](vendor/chopchop/UPSTREAM.md).

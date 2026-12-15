@@ -25,7 +25,7 @@ FROM python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f14
 
 ARG VCS_REF=unknown
 ARG NCBI_DATASETS_VERSION=18.34.0
-LABEL org.opencontainers.image.title="The CRISPR Drawer" \
+LABEL org.opencontainers.image.title="CRISPR Drawer" \
       org.opencontainers.image.revision="${VCS_REF}"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

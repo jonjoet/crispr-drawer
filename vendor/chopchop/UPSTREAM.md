@@ -11,11 +11,28 @@
   `28618896b70e72d6406d686132560360f04d4c07`
 - CHOPCHOP license: [Apache-2.0](LICENSE)
 
-The tree and archive identifiers above describe the original upstream revision.
-`UPSTREAM_FILES.sha256` covers the 13 upstream files retained in this subset. Container
-tests reject missing, added, or modified upstream files. Additive local provenance and patch files
-live in `UPSTREAM.md`, `UPSTREAM_FILES.sha256`, and `LOCAL_PATCHES/`; the image generates the
-separately checksummed `chopchop.runtime.py` and leaves upstream `chopchop.py` byte-exact.
+## Included files
+
+The tree ID, file count and archive digest above describe the original upstream revision.
+Drawer includes a subset. [UPSTREAM_FILES.sha256](UPSTREAM_FILES.sha256) lists the retained
+files with their original SHA-256 digests. The upstream [README](README.md) describes
+the complete upstream distribution.
+
+| Omitted from this copy | Reason |
+| --- | --- |
+| inDelphi code and model files | The upstream terms restrict redistribution. |
+| SVM-light executable, four output tables and two 293T models | The [author requires permission](https://www.cs.cornell.edu/people/tj/svm_light/) to redistribute the executable. The associated data is omitted too. |
+| uCRISPR subtree and Bowtie debug builds | Optional upstream components excluded from this distribution. |
+| Two CRISPRoff bytecode files | Compiled Python caches are excluded. |
+
+Third-party components have separate terms. In particular, Bowtie includes an
+[Artistic License](bowtie/LICENSE) and the upstream dispatcher carries a
+GPL v3 or later notice. The license at the root of this repository covers Drawer itself.
+
+Container checks compare the upstream files against the manifest. Local metadata
+(`UPSTREAM.md`, `UPSTREAM_FILES.sha256`) and `LOCAL_PATCHES/` are separate.
+The image generates a separately checksummed `chopchop.runtime.py` and preserves
+the original `chopchop.py`.
 
 This historical revision omits the upstream Bowtie programs and DeepCpf1 weights.
 Build instructions in this revision may depend on files from the original import.
