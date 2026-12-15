@@ -2,7 +2,7 @@
 
 Date: 2026-08-05
 
-Governing source: [`PROJECT_BRIEF.md`](../PROJECT_BRIEF.md)
+Governing source: [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md)
 
 This plan turns the design brief into independently reviewable milestones. The brief governs if
 this plan is incomplete or inconsistent. Each completed milestone is committed, admitted through
@@ -247,7 +247,7 @@ the required intended-positive plus inverted-duplicate locus. Isolated terminal 
 promoted to pairs. The user will not transfer representative donor data into development, so local
 tests must not claim real-data policy validation. Freeze a provisional, explicit policy from the
 synthetic matrix, then validate its biological fit with first real data on the deployment VM using
-[`first-real-data-vm-acceptance.md`](first-real-data-vm-acceptance.md); record deviations rather than
+[`first-real-data-vm-acceptance.md`](../first-real-data-vm-acceptance.md); record deviations rather than
 silently changing thresholds.
 
 ### Acceptance

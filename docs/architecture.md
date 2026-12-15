@@ -1,6 +1,7 @@
 # Architecture and trust boundaries
 
-`PROJECT_BRIEF.md` governs this description. Version 1 is one non-root application container with
+The [original brief](development-archive/PROJECT_BRIEF.md) explains the design choices.
+Version 1 is one non-root application container with
 three process-local domains behind a shared modern Python library:
 
 1. genome preparation validates and atomically publishes immutable ready genomes;

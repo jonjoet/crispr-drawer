@@ -5,8 +5,7 @@ onboarding, CHOPCHOP guide design, complete-donor Homarm analysis, and JBrowse-r
 It combines a modern Python library, a thin CLI, and a thin NiceGUI UI around a frozen Python 2.7
 CHOPCHOP engine.
 
-The project is under active milestone development. [`PROJECT_BRIEF.md`](PROJECT_BRIEF.md) governs
-scope and [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) defines acceptance gates.
+The [development archive](docs/development-archive/README.md) records the original milestones.
 Milestone 1 implements uploaded and NCBI-accession genome onboarding, real Bowtie index preparation,
 immutable atomic publication, ready-only registry reads, and staging cleanup. Milestone 2 implements
 the approved legacy scoring runtime, guide-design adapter, real-engine registry closure, deployed
@@ -20,7 +19,7 @@ The interface overhaul adds manual saved guide selections, reusable long/wide ta
 and scaffold-based construct assembly through the library and CLI. The full NiceGUI site now
 includes Home, Genomes, Guide Design, Guide Picker, Homarm and Completed Results, with a linked,
 zoomable guide track and table. NiceGUI is the image and Compose default. The
-[overhaul brief](docs/interface-overhaul/BRIEF.md) governs that work.
+[overhaul brief](docs/development-archive/interface-overhaul/BRIEF.md) records those decisions.
 See [the picker guide](docs/guide-picker.md) for launch, shared saves, drafts and downloads.
 
 Start the full site with `CRISPR_DRAWER_PORT=8601 docker compose up -d --build`

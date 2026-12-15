@@ -186,7 +186,7 @@ legacy KIM precision assertions are a separate baseline issue; no science tolera
 
 Freshly copy and validate the retained Phase 0 TTTN bundle before browser work, retaining input
 hashes before/after. Fixture recovery instructions are in
-[`HANDOFF-2026-10-22-astra.md`](interface-overhaul/HANDOFF-2026-10-22-astra.md).
+[`HANDOFF-2026-10-22-astra.md`](development-archive/interface-overhaul/HANDOFF-2026-10-22-astra.md).
 Use the simultaneous launch above with only fresh evidence scratch/selections writable. Browser
 scripts need an existing `playwright-core` and Chromium installation (set `PLAYWRIGHT_MODULE` and
 `CHROMIUM_PATH` for your host); no npm frontend build is involved:

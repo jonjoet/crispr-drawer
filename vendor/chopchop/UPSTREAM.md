@@ -40,7 +40,8 @@ Build instructions in this revision may depend on files from the original import
 ## Source policy
 
 Do not clone CHOPCHOP during an image build. Changes to upstream files must be narrow compatibility
-or failure-reporting patches required by `PROJECT_BRIEF.md`, recorded below, and covered by fixed
+or failure-reporting patches described in the [original brief](../../docs/development-archive/PROJECT_BRIEF.md),
+recorded below and covered by fixed
 acceptance tests. Python 3 must never import this Python-2 tree.
 
 ## Engine artifact inspection
