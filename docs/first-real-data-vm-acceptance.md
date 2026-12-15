@@ -1,8 +1,10 @@
-# First real data acceptance on the deployment VM
+# Deployment acceptance checklist
+
+This is a blank template. Completed checks belong in a dated deployment record.
 
 Use this checklist for the first company genome, guide-design smoke, and representative Homarm
 donor run. Representative donor data remains on the VM; development fixtures do not claim to
-validate the biological policy. Record facts and deviations here or in a dated copy beside the
+validate the biological policy. Record facts and deviations in a dated copy beside the
 deployment evidence. Do not include sensitive sequence content.
 
 ## Run identity and provenance
