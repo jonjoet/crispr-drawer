@@ -33,6 +33,11 @@ mounts. See [upgrading an existing installation](docs/operations.md#full-nicegui
 - [Architecture](docs/architecture.md) and [testing](docs/testing.md)
 - [Development archive](docs/development-archive/README.md)
 
+## Acknowledgments
+
+Many thanks to [HForrest](https://github.com/HForrest) for prototyping the Docker
+setup for CHOPCHOP and the graphical display of spacer locations.
+
 ## License and provenance
 
 The [MIT license](LICENSE) covers CRISPR Drawer. Third-party components retain their own
