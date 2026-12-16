@@ -40,13 +40,6 @@ Christian Anthon, Jakob Hull Havgaard and Jan Gorodkin. The [upstream source](ht
 specifies the [GNU General Public License version 3](licenses/GPL-3.0.txt)
 or any later version. The upstream directory also contains the `energy_dics.pkl` data.
 
-## ViennaRNA (upstream only)
-
-[CHOPCHOP's modified copy](https://github.com/JokingHero/chopchop/commit/1eff61e32f43a6b003e4725070ff7f5ae7a6efba)
-of `mountain.pl` derives from the work of Ivo L. Hofacker and the ViennaRNA
-authors at the Institute for Theoretical Chemistry, University of Vienna.
-See the [ViennaRNA terms](licenses/ViennaRNA.txt) from [version 2.1.9](https://github.com/ViennaRNA/ViennaRNA/blob/v2.1.9/COPYING).
-
 ## Bowtie
 
 The [Bowtie license file](vendor/chopchop/bowtie/LICENSE) contains the Artistic
