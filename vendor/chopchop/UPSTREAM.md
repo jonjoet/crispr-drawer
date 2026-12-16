@@ -20,8 +20,8 @@ the complete upstream distribution.
 
 | Omitted from this copy | Reason |
 | --- | --- |
-| DeepCpf1 weights | Omitted in this historical revision. |
 | inDelphi code and model files | The upstream terms restrict redistribution. |
+| DeepCpf1 weights | This snapshot excludes the model weights. DeepCpf1 scoring is unavailable in a clean build. |
 | SVM-light executable, four output tables and two 293T models | The [author requires permission](https://www.cs.cornell.edu/people/tj/svm_light/) to redistribute the executable. The associated data is omitted too. |
 | uCRISPR subtree | Optional upstream component excluded from this distribution. |
 | Bowtie programs | The local build downloads six files. Debug and inspection tools and `bowtie-buildc` are omitted. |

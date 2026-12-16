@@ -16,6 +16,9 @@ node_modules/
 .claude/
 .codex/
 
+# Keep the excluded model weights out of the source tree.
+/vendor/chopchop/models/Seq_deepCpf1_weights.h5
+
 # Bowtie programs are downloaded by Docker. Keep only the upstream license here.
 /vendor/chopchop/bowtie/*
 !/vendor/chopchop/bowtie/LICENSE

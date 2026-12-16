@@ -42,5 +42,5 @@ or later.
 
 ## DeepCpf1
 
-The original import’s DeepCpf1 weights match the [authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1).
+This snapshot omits the DeepCpf1 weights. The original import matched the [authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1).
 `chopchop.py` includes code adapted from `DeepCpf1.py`.
