@@ -13,11 +13,13 @@ on a system with GNU coreutils. This reads files without executing vendor code.
 (cd vendor/chopchop && sha256sum --check UPSTREAM_FILES.sha256)
 ```
 
-This checks the files shipped in Git. Only `LICENSE` should be present under
-`vendor/chopchop/bowtie/` in a checkout. The [container inventory test](../tests/container/test_vendor.py)
-also verifies the [six Bowtie files](../vendor/chopchop/BOWTIE_FILES.sha256) and the
-[DeepCpf1 weights](../vendor/chopchop/DEEPCPF1_FILES.sha256) downloaded at build time,
-the Bowtie programs' executable permissions and the absence of unexpected files in the image.
+This checks only the upstream files listed in the manifest. In a checkout,
+`vendor/chopchop/bowtie/` contains only `LICENSE`. The [container inventory test](../tests/container/test_vendor.py)
+checks the exact file set under `CHOPCHOP_HOME`, including local patches, metadata
+and the generated runtime copy. It also verifies the checksums of the
+[six Bowtie files](../vendor/chopchop/BOWTIE_FILES.sha256) and
+[DeepCpf1 weights](../vendor/chopchop/DEEPCPF1_FILES.sha256) downloaded at build time
+and checks the Bowtie programs' executable permissions.
 
 ## Browser prerequisites
 

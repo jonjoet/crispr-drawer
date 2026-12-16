@@ -48,7 +48,8 @@ at a pinned revision. Docker checks its SHA-256 digest before copying it into th
 
 Container checks verify the retained files and the downloads listed in
 [BOWTIE_FILES.sha256](BOWTIE_FILES.sha256) and [DEEPCPF1_FILES.sha256](DEEPCPF1_FILES.sha256).
-The manifests, `UPSTREAM.md` and `LOCAL_PATCHES/` are local metadata.
+The inventory also requires all three manifests, `UPSTREAM.md`, the
+[local patch](LOCAL_PATCHES/0001-scoring.patch) and its [applier](LOCAL_PATCHES/apply.py).
 The image generates a separately checksummed `chopchop.runtime.py` and preserves
 the original `chopchop.py`.
 
@@ -81,7 +82,7 @@ to close this static enumeration.
 `LOCAL_PATCHES/0001-scoring.patch` applies only to the generated runtime copy. Its exact upstream
 input SHA-256 is `fd4b499c282ff7975ccf8e56122ba362741fc889c25912e0e39dc9faa0a9c671`; its
 patched output SHA-256 is
-`468951ab35ae5734f759d2b96cec9991a8925da1fa066dafe72a1c37ba330706`. The checksummed
+`468951ab35ae5734f759d2b96cec9991a8925da1fa066dafe72a1c37ba330706`. The
 Python-2-compatible applier refuses any other input or output.
 
 The patch:

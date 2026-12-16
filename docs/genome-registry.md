@@ -24,8 +24,10 @@ Version 1 upload preparation accepts one DNA FASTA and an optional plain GFF3:
   files.
 
 The exact uploaded bytes are retained under `inputs/`. Normalized reference bytes and their FAI are
-stored under `reference/`. The pinned `bowtie-build-s` creates the six bacterial/yeast
-Bowtie 1 `.ebwt` files under `indexes/bowtie/`; stdout and stderr are retained under `logs/`.
+stored under `reference/`. The pinned `bowtie-build-s` executable
+[downloaded during the image build](../vendor/chopchop/UPSTREAM.md#bowtie-distribution)
+creates the six bacterial/yeast Bowtie 1 `.ebwt` files under `indexes/bowtie/`.
+The registry retains stdout and stderr under `logs/`.
 
 ## Manifest v1
 
