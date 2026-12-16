@@ -56,5 +56,4 @@ copyright 2014, under the [GNU GPL version 3](licenses/GPL-3.0.txt) or later.
 ## DeepCpf1
 
 The original import’s DeepCpf1 weights match the [authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1).
-Redistribution permission remains unconfirmed for the weights and for the code
-adapted from `DeepCpf1.py` in `chopchop.py`.
+`chopchop.py` includes code adapted from `DeepCpf1.py`.
