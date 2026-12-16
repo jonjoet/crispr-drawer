@@ -35,11 +35,13 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
     assert {p for p in vendored if p.parts[0] == "bowtie"} == {Path("bowtie/LICENSE")}
     expected = vendored | downloaded | weights
 
-    local_metadata = {
+    local_files = {
         Path("UPSTREAM.md"),
         Path("UPSTREAM_FILES.sha256"),
         Path("BOWTIE_FILES.sha256"),
         Path("DEEPCPF1_FILES.sha256"),
+        Path("LOCAL_PATCHES/0001-scoring.patch"),
+        Path("LOCAL_PATCHES/apply.py"),
         Path("chopchop.runtime.py"),
     }
     actual = {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
@@ -53,8 +55,8 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
         "mountain.pl",
     ):
         assert not (root / excluded).exists(), f"Excluded upstream path: {excluded}"
-    local_metadata.update(path for path in actual if path.parts[0] == "LOCAL_PATCHES")
-    assert actual - local_metadata == set(expected)
+    assert local_files.isdisjoint(expected)
+    assert actual == set(expected) | local_files
     assert not any(path.name == ".git" for path in root.rglob("*"))
 
     for relative, digest in expected.items():
