@@ -21,7 +21,7 @@ the complete upstream distribution.
 | Omitted from this copy | Reason |
 | --- | --- |
 | inDelphi code and model files | The upstream terms restrict redistribution. |
-| DeepCpf1 weights | This snapshot excludes the model weights. DeepCpf1 scoring is unavailable in a clean build. |
+| DeepCpf1 weights | The local build downloads them from the authors' repository. |
 | SVM-light executable, four output tables and two 293T models | The [author requires permission](https://www.cs.cornell.edu/people/tj/svm_light/) to redistribute the executable. The associated data is omitted too. |
 | uCRISPR subtree | Optional upstream component excluded from this distribution. |
 | Bowtie programs | The local build downloads six files. Debug and inspection tools and `bowtie-buildc` are omitted. |
@@ -38,9 +38,17 @@ from the [same upstream revision](https://github.com/JokingHero/chopchop/tree/a5
 Docker checks each SHA-256 digest before copying the files into the local image.
 See the [third-party notices](../../THIRD_PARTY_NOTICES.md) for the separate wrapper notices.
 
-Container checks verify both the retained files and the downloads listed in
-[BOWTIE_FILES.sha256](BOWTIE_FILES.sha256). Both manifests, `UPSTREAM.md` and
-`LOCAL_PATCHES/` are local metadata.
+## DeepCpf1 weights
+
+The [Dockerfile](../../Dockerfile) downloads `models/Seq_deepCpf1_weights.h5` from the
+[authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1/weights)
+at a pinned revision. Docker checks its SHA-256 digest before copying it into the local image.
+
+## Container checks
+
+Container checks verify the retained files and the downloads listed in
+[BOWTIE_FILES.sha256](BOWTIE_FILES.sha256) and [DEEPCPF1_FILES.sha256](DEEPCPF1_FILES.sha256).
+The manifests, `UPSTREAM.md` and `LOCAL_PATCHES/` are local metadata.
 The image generates a separately checksummed `chopchop.runtime.py` and preserves
 the original `chopchop.py`.
 

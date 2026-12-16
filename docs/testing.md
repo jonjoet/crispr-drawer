@@ -15,8 +15,9 @@ on a system with GNU coreutils. This reads files without executing vendor code.
 
 This checks the files shipped in Git. Only `LICENSE` should be present under
 `vendor/chopchop/bowtie/` in a checkout. The [container inventory test](../tests/container/test_vendor.py)
-also verifies the [six files downloaded at build time](../vendor/chopchop/BOWTIE_FILES.sha256),
-their executable permissions and the absence of unexpected files in the image.
+also verifies the [six Bowtie files](../vendor/chopchop/BOWTIE_FILES.sha256) and the
+[DeepCpf1 weights](../vendor/chopchop/DEEPCPF1_FILES.sha256) downloaded at build time,
+the Bowtie programs' executable permissions and the absence of unexpected files in the image.
 
 ## Browser prerequisites
 

@@ -15,6 +15,11 @@ ADD --checksum=sha256:52a0f39cfe5ffa1572ae2db7a4e089370c87af28dd3f2d3787a8db1eaf
 ADD --checksum=sha256:a659d6e6fab1a661ad12766905ec9976d192ff87517267b4cd6da55570ef9b22 \
     ${BOWTIE_SOURCE}/bowtie-build-s /bowtie/bowtie-build-s
 
+FROM scratch AS deepcpf1-files
+ARG DEEPCPF1_SOURCE=https://raw.githubusercontent.com/MyungjaeSong/Paired-Library/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1/weights
+ADD --checksum=sha256:120d8e1cf92c9d00703c1f87cb8b1ad1e17dce7535cab674c0fa45e38d1ffbe3 \
+    ${DEEPCPF1_SOURCE}/Seq_deepCpf1_weights.h5 /models/Seq_deepCpf1_weights.h5
+
 FROM python:2.7.18-slim-buster@sha256:6c1ffdff499e29ea663e6e67c9b6b9a3b401d554d2c9f061f9a45344e3992363 AS chopchop-runtime
 
 ENV KERAS_BACKEND=theano \
@@ -89,6 +94,7 @@ COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1 /usr/lib
 COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libssl.so.1.1 /usr/lib/x86_64-linux-gnu/libssl.so.1.1
 COPY --from=chopchop-runtime /opt/chopchop/ /opt/chopchop/
 COPY --from=bowtie-files --chmod=0755 /bowtie/ /opt/chopchop/bowtie/
+COPY --from=deepcpf1-files --chmod=0644 /models/ /opt/chopchop/models/
 COPY --from=minimap2-runtime /usr/local/bin/minimap2 /usr/local/bin/minimap2
 
 RUN ldconfig \

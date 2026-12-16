@@ -42,5 +42,6 @@ or later.
 
 ## DeepCpf1
 
-This snapshot omits the DeepCpf1 weights. The original import matched the [authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1).
+The local Docker build downloads the DeepCpf1 weights from the [authors' repository](https://github.com/MyungjaeSong/Paired-Library/tree/dca76241182e29212d9b180f1c08f069da144d54/DeepCpf1/weights).
+This repository does not include them.
 `chopchop.py` includes code adapted from `DeepCpf1.py`.

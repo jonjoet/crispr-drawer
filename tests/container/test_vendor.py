@@ -11,6 +11,7 @@ BOWTIE_PROGRAMS = {
     Path("bowtie/bowtie-build-l"),
     Path("bowtie/bowtie-build-s"),
 }
+DEEPCPF1_WEIGHTS = Path("models/Seq_deepCpf1_weights.h5")
 
 
 def _read_manifest(manifest: Path) -> dict[Path, str]:
@@ -28,14 +29,17 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
     vendored = _read_manifest(root / "UPSTREAM_FILES.sha256")
     downloaded = _read_manifest(root / "BOWTIE_FILES.sha256")
     assert downloaded.keys() == BOWTIE_PROGRAMS
-    assert Path("models/Seq_deepCpf1_weights.h5") not in vendored
+    weights = _read_manifest(root / "DEEPCPF1_FILES.sha256")
+    assert weights.keys() == {DEEPCPF1_WEIGHTS}
+    assert DEEPCPF1_WEIGHTS not in vendored
     assert {p for p in vendored if p.parts[0] == "bowtie"} == {Path("bowtie/LICENSE")}
-    expected = vendored | downloaded
+    expected = vendored | downloaded | weights
 
     local_metadata = {
         Path("UPSTREAM.md"),
         Path("UPSTREAM_FILES.sha256"),
         Path("BOWTIE_FILES.sha256"),
+        Path("DEEPCPF1_FILES.sha256"),
         Path("chopchop.runtime.py"),
     }
     actual = {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
