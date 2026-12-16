@@ -24,6 +24,7 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
         "models/inDelphi-model",
         "svm_light",
         "uCRISPR",
+        "CRISPRoff",
         "primer3_core",
         "twoBitToFa",
         "mountain.pl",

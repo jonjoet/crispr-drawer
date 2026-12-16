@@ -31,15 +31,6 @@ was unmerged at the time of review.
 | `Doench_2016_18.01_model_full.pickle` | `V3_model_full.pickle` | `41f508f361b4a5ae305aec45d22d78926d41ed1b` |
 | `Doench_2016_18.01_model_nopos.pickle` | `V3_model_nopos.pickle` | `45f4856d121ce858bd701e1a98909a3b52a81f0b` |
 
-## CRISPRoff (upstream only)
-
-On 2020-08-28 [CHOPCHOP added its adaptation](https://github.com/JokingHero/chopchop/commit/03037cc5acce3af227ad74bf175cbd7afb3d1cc6)
-of CRISPRoff v1.1.1 as `CRISPRoff/CRISPRoff_specificity.py`.
-Copyright (c) 2018 by the contributors Ferhat Alkan, Anne Wenzel,
-Christian Anthon, Jakob Hull Havgaard and Jan Gorodkin. The [upstream source](https://github.com/RTH-tools-admin/crisproff/blob/476857ada36be35ec81980232e1927baa12385ba/CRISPRspec_CRISPRoff_pipeline.py)
-specifies the [GNU General Public License version 3](licenses/GPL-3.0.txt)
-or any later version. The upstream directory also contains the `energy_dics.pkl` data.
-
 ## Bowtie
 
 The [Bowtie license file](vendor/chopchop/bowtie/LICENSE) contains the Artistic

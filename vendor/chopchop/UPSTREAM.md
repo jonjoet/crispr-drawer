@@ -23,7 +23,7 @@ the complete upstream distribution.
 | inDelphi code and model files | The upstream terms restrict redistribution. |
 | SVM-light executable, four output tables and two 293T models | The [author requires permission](https://www.cs.cornell.edu/people/tj/svm_light/) to redistribute the executable. The associated data is omitted too. |
 | uCRISPR subtree and Bowtie debug builds | Optional upstream components excluded from this distribution. |
-| Two CRISPRoff bytecode files | Compiled Python caches are excluded. |
+| `CRISPRoff/` (source, data and bytecode) | Drawer does not expose this optional component. |
 | `primer3_core` | Drawer does not expose the optional Primer3 feature. |
 | `twoBitToFa` | Drawer does not use the upstream features that read `.2bit` files. |
 | `mountain.pl` | Drawer does not use this optional ViennaRNA plotting script. |
