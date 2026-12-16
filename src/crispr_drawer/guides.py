@@ -497,7 +497,6 @@ class GuideDesigner:
                 "GENE_TABLE_INDEX_DIR": str(output),
                 "ISOFORMS_INDEX_DIR": str(output),
                 "ISOFORMS_MT_DIR": str(output),
-                "PRIMER3": str(self.chopchop_home / "primer3_core"),
                 "TWOBITTOFA": str(self.chopchop_home / "twoBitToFa"),
                 "TWOBIT_INDEX_DIR": str(output),
             },
