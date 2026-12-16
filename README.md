@@ -2,6 +2,11 @@
 
 A graphical interface for discovering and picking CRISPR spacer sequences and generating guide RNA sequences.
 
+![Guide picker showing the dnaK annotation track, selected Cpf1 guides and their scores](docs/images/guide-picker.png)
+
+Cpf1 guide selection for *dnaK* in *Komagataeibacter medellinensis* NBRC 3288
+(GCF_000182745.2), alongside *recA* and *gyrA* results.
+
 ## Quick start
 
 You'll need Docker with Compose, support for Linux x86-64 containers, and an internet
