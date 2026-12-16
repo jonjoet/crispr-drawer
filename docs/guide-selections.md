@@ -5,6 +5,10 @@ spacing constraint, or cross-result migration is applied. A common positive
 `max_guides_per_target` caps every target independently: three picks on each of two targets is six
 picks total. Partial, unequal, and empty selections can be saved and exported as tables.
 
+The CLI examples below run inside the application container. See the
+[container shell and input mount instructions](reference.md#command-line-reference)
+before using them. Paths such as `/scratch` and `/inputs` refer to container paths.
+
 ## Read and select
 
 As ruled by the user on 2026-10-23, `guide_results.load_guide_result(directory)` reads only canonical
@@ -176,7 +180,10 @@ and output hashes.
 Small [long](../examples/guide-selections/long.tsv),
 [wide](../examples/guide-selections/wide.tsv), and
 [scaffold](../examples/guide-selections/scaffold.fasta) examples use explicitly fictional source
-claims. With that directory available as `/inputs`, either table can assemble without any bundle:
+claims. To use them, follow the [container shell instructions](reference.md#command-line-reference)
+with `INPUTS="$PWD/examples/guide-selections"` set on the host from the repository root.
+The shell then sees that directory at `/inputs`. Either table can assemble without
+an existing result bundle.
 
 ```bash
 crispr-drawer guides assemble --selection-table /inputs/long.tsv \

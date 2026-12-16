@@ -6,6 +6,12 @@ The [verification script](../scripts/verify-m0.sh) builds the Docker test target
 a Git archive of the current commit. It refuses a dirty checkout. It covers the Python
 test suites and static checks. Browser tests run separately.
 
+The legacy scoring checks have known pre-existing floating-point precision assertion
+failures in `tests/legacy/chopchop_scoring_checks.py`, tracked in
+[issue #7](https://github.com/jonjoet/crispr-drawer/issues/7). The verification script
+stops at a failed command, so these failures prevent its later static checks from
+running. Record the failure and any checks that did not run when reporting verification.
+
 For a quick check of the vendored files alone, run this from the repository root
 on a system with GNU coreutils. This reads files without executing vendor code.
 

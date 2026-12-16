@@ -327,10 +327,11 @@ The full NiceGUI site is the image and plain Compose default, in one `app` servi
 ```bash
 # Keep the existing project, .env, deployment overrides and storage mounts.
 docker compose config
-CRISPR_DRAWER_PORT=8601 docker compose up -d --build
+docker compose up -d --build
 ```
 
-Use the same project, `.env`, mounts and any deployment override files. Explicit `-f` lists bypass
+Keep the configured host port as well as the same project, `.env`, mounts and deployment
+override files. Both commands above use those settings. Explicit `-f` lists bypass
 automatic override loading; include every deployment file. The compatible
 `docker compose -f compose.yaml -f compose.nicegui.yaml up -d --build app` invocation remains
 available but is redundant. Rebuild/recreate adopts the new image; merely restarting an old

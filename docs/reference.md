@@ -51,35 +51,61 @@ container does not adopt a new image. No volume migration is required.
 
 ## Command-line reference
 
-These examples assume an existing installation and local input files.
+Run these commands inside the application image after completing the
+[Docker quick start](../README.md#quick-start). From the repository root on the Docker
+host, use the same Compose project, `.env` and deployment override files as the web app.
+Wait for running jobs to finish, then stop the app so the CLI has sole write access
+to its storage. Keep any other writers to those volumes stopped as well.
+
+Place your input files in an existing host directory and set `INPUTS` to its absolute
+path. The example mounts it read-only at `/inputs`. UID/GID `10001:10001` must be able
+to read the files and traverse the directory. Default Compose mounts do not include
+host input files.
 
 ```bash
-crispr-drawer genome add --genome-id example --display-name "Example" --fasta /scratch/example.fa
+INPUTS=/absolute/path/to/your/input-directory
+docker compose stop app
+docker compose run --rm --no-deps --volume "$INPUTS:/inputs:ro" --entrypoint /bin/bash app -i
+```
+
+The last command opens a shell inside the container. It uses the installation's
+scratch, genome, result and selection volumes and bypasses startup staging cleanup.
+Run the following examples in that shell, adjusting input names, genome and result
+IDs, and guide IDs to your data. Each output directory must be new.
+
+```bash
+crispr-drawer genome add --genome-id example --display-name "Example" --fasta /inputs/example.fa
 crispr-drawer genome fetch GCF_000005845.2 --genome-id ecoli-k12
 crispr-drawer genome list
 crispr-drawer genome inspect example
 crispr-drawer genome cleanup-staging
-crispr-drawer guides design --targets /scratch/targets.fa --genome-id example --enzyme cpf1 \
+crispr-drawer guides design --targets /inputs/targets.fa --genome-id example --enzyme cpf1 \
   --output-name example-guides
-crispr-drawer guides design --targets /scratch/target.fa --annotation /scratch/target.gff3 \
+crispr-drawer guides design --targets /inputs/target.fa --annotation /inputs/target.gff3 \
   --genome-id example --enzyme cpf1
-crispr-drawer homarm check --donors /scratch/donors.fa --genome-id example \
+crispr-drawer homarm check --donors /inputs/donors.fa --genome-id example \
   --output-name example-homarm
 crispr-drawer guides selection save --result-id example-guides --name "Manual picks" \
   --max-guides-per-target 2 --guide-id target-a/1 --guide-id target-a/4
-# Use the returned selection_id below; output directories must be new.
+# Use the returned selection_id below. Output directories must be new.
 crispr-drawer guides selection inspect SELECTION_ID
 crispr-drawer guides selection export SELECTION_ID --layout long --output-dir /scratch/picks-long
 crispr-drawer guides assemble --selection-id SELECTION_ID \
-  --scaffold cassette=/scratch/scaffold.fasta --output-dir /scratch/constructs
+  --scaffold cassette=/inputs/scaffold.fasta --output-dir /scratch/constructs
 crispr-drawer guides assemble --selection-table /scratch/picks-long/selected-guides.tsv \
-  --scaffold alternative=/scratch/alternative.fasta --leading-slot alternative \
+  --scaffold alternative=/inputs/alternative.fasta --leading-slot alternative \
   --output-dir /scratch/reassembled
-# Optional: screen spacers AND full assembled DNA, including scaffold junctions.
+# Optionally screen spacers and full assembled DNA, including scaffold junctions.
 crispr-drawer guides assemble --selection-id SELECTION_ID \
-  --scaffold cassette=/scratch/scaffold.fasta --restriction-enzyme BsaI \
+  --scaffold cassette=/inputs/scaffold.fasta --restriction-enzyme BsaI \
   --restriction-enzyme EcoRI --output-dir /scratch/screened-constructs
 ```
+
+When finished, run `exit` to leave the container shell, then run `docker compose up -d app`
+on the host to resume the web app. Files under `/scratch` remain in the configured
+scratch volume after the temporary container exits. Copy any exports you want to
+keep to the host, for example with `docker compose cp app:/scratch/picks-long ./picks-long`
+after restarting the app.
 
 New guide tables and the picker show `spacer_sequence` (PAM excluded) and `pam_sequence`
 as separate columns. Existing result bundles and selection tables remain readable.

@@ -15,15 +15,16 @@ concurrency checks remain. Parsed annotation is reused when switching targets; n
 
 ## Launch
 
-The console entrypoint defaults to `127.0.0.1:8502`:
+The standalone console entrypoint defaults to `127.0.0.1:8502`. In an environment
+with CRISPR Drawer installed, launch it with the following command.
 
 ```bash
 crispr-drawer-picker
 ```
 
 Plain `docker compose up -d --build` starts the full site, with picking at `/picker`.
-To run only the picker in the
-existing Compose service, use the same project and explicit existing mounts, then:
+To run only the picker in the existing Compose service, use the same project and
+existing mounts. These commands explicitly choose host port `8502`.
 
 ```bash
 CRISPR_DRAWER_PORT=8502 docker compose -f compose.yaml -f compose.picker.yaml config
@@ -33,8 +34,10 @@ CRISPR_DRAWER_PORT=8502 docker compose -f compose.yaml -f compose.picker.yaml up
 The override launches the picker directly, bypasses startup genome/staging cleanup, makes genomes
 and results read-only, and checks `/healthz`. It retains the existing nonroot user, read-only root,
 dropped capabilities, no-new-privileges and tmpfs settings. The container listens on 8501 and the
-host defaults to loopback 8502. Use existing `.env` mounts; do not start a differently named Compose
-project with new empty volumes when looking for old results.
+host defaults to `127.0.0.1:8501` through Compose. The picker override does not change
+that host default. The commands above publish on `127.0.0.1:8502` unless your deployment
+changes the bind address. Use the existing `.env` mounts and project name to retain
+access to stored results.
 
 For **simultaneous** use, leave the full-site Compose service running and launch one separately
 named picker container from the same image, with its own scratch root. Choose four distinct existing absolute host directories
