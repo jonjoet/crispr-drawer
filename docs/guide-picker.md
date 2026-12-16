@@ -54,7 +54,7 @@ docker run -d --name crispr-guide-picker \
   --env CRISPR_DRAWER_SELECTIONS=/selections --env NICEGUI_STORAGE_PATH=/tmp/nicegui \
   -p 127.0.0.1:8502:8501 --entrypoint crispr-drawer-picker \
   --health-cmd 'python3 -c "import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8501/healthz\", timeout=3)"' \
-  crispr-drawer:local --host 0.0.0.0 --port 8501
+  "$(docker compose config --images app)" --host 0.0.0.0 --port 8501
 ```
 
 Writable bind directories must belong to the runtime UID/GID. For verification, using the host

@@ -32,6 +32,21 @@ and require backups. Ensure UID/GID `10001:10001` can write the selected paths b
 service. Deployment-specific paths and published ports belong in the environment, never as local
 edits to the governed Compose file.
 
+### Testing a second checkout
+
+For an independent test instance, set these values in the second checkout’s `.env`:
+
+```dotenv
+COMPOSE_PROJECT_NAME=crispr-drawer-test
+CRISPR_DRAWER_IMAGE=crispr-drawer:isolated
+CRISPR_DRAWER_PORT=8601
+```
+
+The project name separates containers, networks and default named volumes. The image
+tag keeps builds from replacing the first checkout’s image. Choose an unused host port.
+If you use bind mounts, give the test instance separate host directories as well.
+Check the resolved settings with `docker compose config` before starting it.
+
 ### Changing the port
 
 Compose reads the copied `.env` file next to `compose.yaml`. To publish the application on loopback
@@ -90,6 +105,7 @@ them with `docker compose up -d`. Counts, byte limits, and timeouts must be posi
 
 | Variable | Default | Meaning |
 |---|---|---|
+| `CRISPR_DRAWER_IMAGE` | `crispr-drawer:local` | Image name and tag Compose builds and runs |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used for the published UI port; use `0.0.0.0` only on a protected trusted network |
 | `CRISPR_DRAWER_PORT` | `8501` | Host port for the UI; the container continues to listen on `8501` |
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Named volume or host path mounted at `/scratch` for disposable work |

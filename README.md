@@ -21,6 +21,7 @@ Open [http://127.0.0.1:8501](http://127.0.0.1:8501). The app has no built-in
 authentication. Keep the default loopback binding for local use.
 
 To change the defaults, copy [`.env.example`](.env.example) to `.env` before starting.
+To test a second checkout, [isolate its image, storage and port](docs/operations.md#testing-a-second-checkout).
 For an existing installation, keep your current `.env`, project name and storage
 mounts. See [upgrading an existing installation](docs/operations.md#full-nicegui-site).
 

@@ -2,7 +2,7 @@ name: crispr-drawer
 
 services:
   app:
-    image: crispr-drawer:local
+    image: "${CRISPR_DRAWER_IMAGE:-crispr-drawer:local}"
     build:
       context: .
       target: python3-runtime

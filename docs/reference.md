@@ -33,6 +33,7 @@
 | `CRISPR_DRAWER_MAX_DONOR_BASES` | `20000000` | Maximum total donor bases per Homarm run |
 | `CRISPR_DRAWER_MAX_DONOR_INPUT_BYTES` | `40000000` | Maximum complete-donor FASTA file bytes |
 | `CRISPR_DRAWER_HOMARM_TIMEOUT_SECONDS` | `900` | Complete multi-FASTA minimap2 alignment timeout |
+| `CRISPR_DRAWER_IMAGE` | `crispr-drawer:local` | Image name and tag Compose builds and runs |
 | `CRISPR_DRAWER_BIND_ADDRESS` | `127.0.0.1` | Host interface used by Compose port publishing |
 | `CRISPR_DRAWER_PORT` | `8501` | Published host port |
 | `CRISPR_DRAWER_SCRATCH_MOUNT` | `scratch` | Compose named volume or deployment host path mounted at `/scratch` |
