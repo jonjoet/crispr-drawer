@@ -1,5 +1,20 @@
 # syntax=docker/dockerfile:1.7
 
+FROM scratch AS bowtie-files
+ARG BOWTIE_SOURCE=https://raw.githubusercontent.com/JokingHero/chopchop/a5638846852368ceb524241261fcfcf774942edf/bowtie
+ADD --checksum=sha256:6650cb4cfeec16f9fd545b67d724962a95143a2809ca062c373d57b53ba4c700 \
+    ${BOWTIE_SOURCE}/bowtie /bowtie/bowtie
+ADD --checksum=sha256:a3001918fb9199e445dabf53d902ae177b610ea231fc1377a1fb40b198bd553d \
+    ${BOWTIE_SOURCE}/bowtie-align-l /bowtie/bowtie-align-l
+ADD --checksum=sha256:bee11cb21cd9445dda6716aebd145054ee696672f05d0f780d8f2772e5f6712b \
+    ${BOWTIE_SOURCE}/bowtie-align-s /bowtie/bowtie-align-s
+ADD --checksum=sha256:e90043a4a36353307805192c3ad9a56ac87484ea7a3a0aeeaad1fbb93fc245e7 \
+    ${BOWTIE_SOURCE}/bowtie-build /bowtie/bowtie-build
+ADD --checksum=sha256:52a0f39cfe5ffa1572ae2db7a4e089370c87af28dd3f2d3787a8db1eaf39445e \
+    ${BOWTIE_SOURCE}/bowtie-build-l /bowtie/bowtie-build-l
+ADD --checksum=sha256:a659d6e6fab1a661ad12766905ec9976d192ff87517267b4cd6da55570ef9b22 \
+    ${BOWTIE_SOURCE}/bowtie-build-s /bowtie/bowtie-build-s
+
 FROM python:2.7.18-slim-buster@sha256:6c1ffdff499e29ea663e6e67c9b6b9a3b401d554d2c9f061f9a45344e3992363 AS chopchop-runtime
 
 ENV KERAS_BACKEND=theano \
@@ -73,6 +88,7 @@ COPY --from=chopchop-runtime /usr/local/lib/python2.7/ /usr/local/lib/python2.7/
 COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1 /usr/lib/x86_64-linux-gnu/libcrypto.so.1.1
 COPY --from=chopchop-runtime /usr/lib/x86_64-linux-gnu/libssl.so.1.1 /usr/lib/x86_64-linux-gnu/libssl.so.1.1
 COPY --from=chopchop-runtime /opt/chopchop/ /opt/chopchop/
+COPY --from=bowtie-files --chmod=0755 /bowtie/ /opt/chopchop/bowtie/
 COPY --from=minimap2-runtime /usr/local/bin/minimap2 /usr/local/bin/minimap2
 
 RUN ldconfig \

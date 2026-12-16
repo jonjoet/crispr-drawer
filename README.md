@@ -7,7 +7,8 @@ Homologous recombination support is still a work in progress.
 ## Quick start
 
 You'll need Docker with Compose, support for Linux x86-64 containers and an internet
-connection for the initial build. Native ARM64 builds are unsupported.
+connection for the initial build. Docker downloads Bowtie from the pinned CHOPCHOP
+revision during the build. Native ARM64 builds are unsupported.
 
 From the repository root, start the web app with the default settings.
 

@@ -1,4 +1,4 @@
-"""Genome-index preparation with the pinned vendored Bowtie 1 binary."""
+"""Genome-index preparation with the pinned Bowtie 1 binary."""
 
 from __future__ import annotations
 

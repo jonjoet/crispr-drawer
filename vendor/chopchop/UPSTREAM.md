@@ -20,25 +20,29 @@ the complete upstream distribution.
 
 | Omitted from this copy | Reason |
 | --- | --- |
+| DeepCpf1 weights | Omitted in this historical revision. |
 | inDelphi code and model files | The upstream terms restrict redistribution. |
 | SVM-light executable, four output tables and two 293T models | The [author requires permission](https://www.cs.cornell.edu/people/tj/svm_light/) to redistribute the executable. The associated data is omitted too. |
-| uCRISPR subtree and Bowtie debug builds | Optional upstream components excluded from this distribution. |
+| uCRISPR subtree | Optional upstream component excluded from this distribution. |
+| Bowtie programs | The local build downloads six files. Debug and inspection tools and `bowtie-buildc` are omitted. |
 | `CRISPRoff/` (source, data and bytecode) | Drawer does not expose this optional component. |
 | `primer3_core` | Drawer does not expose the optional Primer3 feature. |
 | `twoBitToFa` | Drawer does not use the upstream features that read `.2bit` files. |
 | `mountain.pl` | Drawer does not use this optional ViennaRNA plotting script. |
 
-Third-party components have separate terms. In particular, Bowtie includes an
-[Artistic License](bowtie/LICENSE) and the upstream dispatcher carries a
-GPL v3 or later notice. The license at the root of this repository covers Drawer itself.
+## Bowtie distribution
 
-Container checks compare the upstream files against the manifest. Local metadata
-(`UPSTREAM.md`, `UPSTREAM_FILES.sha256`) and `LOCAL_PATCHES/` are separate.
+Only the [license](bowtie/LICENSE) is stored in Git under `bowtie/`. The
+[Dockerfile](../../Dockerfile) downloads two wrappers and four executables directly
+from the [same upstream revision](https://github.com/JokingHero/chopchop/tree/a5638846852368ceb524241261fcfcf774942edf/bowtie).
+Docker checks each SHA-256 digest before copying the files into the local image.
+See the [third-party notices](../../THIRD_PARTY_NOTICES.md) for the separate wrapper notices.
+
+Container checks verify both the retained files and the downloads listed in
+[BOWTIE_FILES.sha256](BOWTIE_FILES.sha256). Both manifests, `UPSTREAM.md` and
+`LOCAL_PATCHES/` are local metadata.
 The image generates a separately checksummed `chopchop.runtime.py` and preserves
 the original `chopchop.py`.
-
-This historical revision omits the upstream Bowtie programs and DeepCpf1 weights.
-Build instructions in this revision may depend on files from the original import.
 
 ## Source policy
 

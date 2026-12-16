@@ -13,8 +13,10 @@ on a system with GNU coreutils. This reads files without executing vendor code.
 (cd vendor/chopchop && sha256sum --check UPSTREAM_FILES.sha256)
 ```
 
-This checks each listed file. The [container inventory test](../tests/container/test_vendor.py)
-also checks for unexpected files in the image.
+This checks the files shipped in Git. Only `LICENSE` should be present under
+`vendor/chopchop/bowtie/` in a checkout. The [container inventory test](../tests/container/test_vendor.py)
+also verifies the [six files downloaded at build time](../vendor/chopchop/BOWTIE_FILES.sha256),
+their executable permissions and the absence of unexpected files in the image.
 
 ## Browser prerequisites
 

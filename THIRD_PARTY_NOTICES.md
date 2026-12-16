@@ -33,9 +33,12 @@ was unmerged at the time of review.
 
 ## Bowtie
 
-The [Bowtie license file](vendor/chopchop/bowtie/LICENSE) contains the Artistic
-License 2.0. The upstream dispatcher carries a separate notice from Ben Langmead,
-copyright 2014, under the [GNU GPL version 3](licenses/GPL-3.0.txt) or later.
+The local Docker build downloads Bowtie 1 programs from the
+[pinned CHOPCHOP revision](https://github.com/JokingHero/chopchop/tree/a5638846852368ceb524241261fcfcf774942edf/bowtie).
+The repository retains the [Artistic License 2.0](vendor/chopchop/bowtie/LICENSE)
+from that directory. The downloaded wrappers carry separate notices from
+Ben Langmead, copyright 2014, under the [GNU GPL version 3](licenses/GPL-3.0.txt)
+or later.
 
 ## DeepCpf1
 
