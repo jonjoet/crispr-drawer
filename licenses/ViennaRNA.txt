@@ -14,4 +14,6 @@ University of Vienna.
 If you want to include this software in a commercial product, please contact
 the authors.
 
-Note that the file ./src/ViennaRNA/plotting/naview.c has its own copyright attached.
+Note that the file ./lib/naview.c has its own copyright attached.
+The ./Readseq/ directory contains a modified version of Don Gilbert's
+public domain readseq program.
