@@ -25,6 +25,7 @@ the complete upstream distribution.
 | uCRISPR subtree and Bowtie debug builds | Optional upstream components excluded from this distribution. |
 | Two CRISPRoff bytecode files | Compiled Python caches are excluded. |
 | `primer3_core` | Drawer does not expose the optional Primer3 feature. |
+| `twoBitToFa` | Drawer does not use the upstream features that read `.2bit` files. |
 
 Third-party components have separate terms. In particular, Bowtie includes an
 [Artistic License](bowtie/LICENSE) and the upstream dispatcher carries a

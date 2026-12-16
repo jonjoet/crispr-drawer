@@ -20,7 +20,7 @@ def test_vendored_upstream_file_set_and_hashes() -> None:
         Path("chopchop.runtime.py"),
     }
     actual = {path.relative_to(root) for path in root.rglob("*") if path.is_file()}
-    for excluded in ("models/inDelphi-model", "svm_light", "uCRISPR", "primer3_core"):
+    for excluded in ("models/inDelphi-model", "svm_light", "uCRISPR", "primer3_core", "twoBitToFa"):
         assert not (root / excluded).exists(), f"Excluded upstream path: {excluded}"
     local_metadata.update(path for path in actual if path.parts[0] == "LOCAL_PATCHES")
     assert actual - local_metadata == set(expected)
